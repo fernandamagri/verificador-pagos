@@ -1,0 +1,20 @@
+{
+  "name": "verificador-pagos",
+  "version": "1.0.0",
+  "description": "Verifica que un comprobante de pago haya entrado de verdad (Mercado Pago + extractos bancarios)",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "express": "4.21.2",
+    "multer": "1.4.5-lts.1",
+    "xlsx": "0.18.5"
+  }
+}
