@@ -45,6 +45,7 @@
   .dlg .fila { display: flex; gap: 10px; align-items: center; }
   .dlg textarea { width: 100%; min-height: 70px; padding: 8px 9px; border: 1px solid var(--borde); border-radius: 7px; font: inherit; font-size: .9rem; }
   .dlg input[type=color] { width: 46px; height: 36px; padding: 2px; }
+  .dlg .secreto { -webkit-text-security: disc; font-family: monospace; }
   .dlg .estadoclave { font-size: .8rem; margin: 4px 0 0; }
   .dlg .ok { color: var(--ok); } .dlg .falta { color: var(--warn); }
   .dlg-pie { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--borde); background: var(--suave); }
@@ -178,10 +179,10 @@
 
       <h3>Conexiones</h3>
       <label for="cfgMp">Mercado Pago: Access Token de producción</label>
-      <input id="cfgMp" type="password" autocomplete="off" placeholder="Pegá el token para cambiarlo">
+      <input id="cfgMp" type="text" class="secreto" autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-form-type="other" placeholder="Pegá el token para cambiarlo">
       <p class="estadoclave" id="estMp"></p>
       <label for="cfgLectura" style="margin-top:10px">Lectura de fotos: clave de Anthropic</label>
-      <input id="cfgLectura" type="password" autocomplete="off" placeholder="Pegá la clave para cambiarla">
+      <input id="cfgLectura" type="text" class="secreto" autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-form-type="other" placeholder="Pegá la clave para cambiarla">
       <p class="estadoclave" id="estLectura"></p>
       <p class="estadoclave" id="estSupabase" style="margin-top:10px"></p>
       <p class="msgcfg" id="msgCfg"></p>

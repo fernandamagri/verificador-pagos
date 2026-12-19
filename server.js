@@ -129,6 +129,11 @@ function crearApp({ mp, almacen, lector, password = process.env.APP_PASSWORD || 
     if (b.quitarMp) cambios.mpToken = null;
     else if (b.mpToken) {
       const token = String(b.mpToken).trim();
+      if (!/^APP_USR-/.test(token)) {
+        throw new Error(/^TEST-/.test(token)
+          ? 'Ese es un token de prueba. Copiá el Access Token de producción (empieza con APP_USR-).'
+          : 'Eso no es un token de Mercado Pago (empieza con APP_USR-). Si no lo pegaste vos, el navegador completó una contraseña guardada: borrá ese campo.');
+      }
       try { await probarMp(token); } catch { throw new Error('Mercado Pago no aceptó ese token. Copiá el Access Token de producción.'); }
       cambios.mpToken = token; mpConectado = true;
     }

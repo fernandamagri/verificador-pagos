@@ -88,7 +88,9 @@ test('configuración desde la app: negocio, color, cuentas, token y logo', async
     const mala = await fetch(base + '/api/config', { method: 'POST', headers: h, body: JSON.stringify({ misCuentas: '123' }) });
     assert.match((await mala.json()).error, /22 números/);
 
-    const tokenMalo = await fetch(base + '/api/config', { method: 'POST', headers: h, body: JSON.stringify({ mpToken: 'MALO' }) });
+    const contrasena = await fetch(base + '/api/config', { method: 'POST', headers: h, body: JSON.stringify({ mpToken: 'clave1234' }) });
+    assert.match((await contrasena.json()).error, /no es un token de Mercado Pago/);
+    const tokenMalo = await fetch(base + '/api/config', { method: 'POST', headers: h, body: JSON.stringify({ mpToken: 'APP_USR-MALO' }) });
     assert.match((await tokenMalo.json()).error, /no aceptó/);
 
     const ok = await fetch(base + '/api/config', {
@@ -120,6 +122,6 @@ test('configuración desde la app: negocio, color, cuentas, token y logo', async
     svg.append('logo', new Blob(['<svg/>'], { type: 'image/svg+xml' }), 'logo.svg');
     const rechazado = await fetch(base + '/api/config/logo', { method: 'POST', headers: { cookie: sesion }, body: svg });
     assert.strictEqual(rechazado.status, 400);
-  }, { probarMp: async (t) => { probados.push(t); if (t === 'MALO') throw new Error('401'); } });
-  assert.deepStrictEqual(probados, ['MALO', 'APP_USR-bueno-1234567890']);
+  }, { probarMp: async (t) => { probados.push(t); if (t === 'APP_USR-MALO') throw new Error('401'); } });
+  assert.deepStrictEqual(probados, ['APP_USR-MALO', 'APP_USR-bueno-1234567890']);
 });
