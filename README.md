@@ -30,7 +30,7 @@ Formas de cargar un comprobante:
 | `MP_ACCESS_TOKEN` | Token de producción de Mercado Pago (ver abajo). |
 | `ANTHROPIC_API_KEY` | Clave de la API de Claude, para leer las fotos de los comprobantes. Cada foto cuesta unos centavos de dólar. |
 | `MIS_CUENTAS` | Tus CBU/CVU separados por coma, para detectar comprobantes a cuentas ajenas. |
-| `SUPABASE_URL` | Dirección de tu proyecto de Supabase (Agenda Inteligente). |
+| `SUPABASE_URL` | Dirección del proyecto de Supabase verificador-pagos: https://eajxgqfprolymlscyndt.supabase.co |
 | `SUPABASE_SERVICE_KEY` | Clave secreta de Supabase (Project Settings → API keys → Secret key). Con esto los extractos, los comprobantes y lo cobrado quedan guardados. |
 
 Las claves **nunca** van en el código ni en el chat: se cargan solo como variables de entorno en Render.
