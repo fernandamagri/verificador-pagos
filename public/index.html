@@ -5,91 +5,122 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verificador de pagos</title>
 <style>
-  :root { --ok:#137333; --warn:#b06000; --bad:#c5221f; --borde:#d9d9d9; --suave:#f6f7f9; }
+  :root { --ok:#137333; --warn:#b06000; --bad:#c5221f; --azul:#1a73e8; --borde:#dfe1e5; --suave:#f4f6f9; --texto:#202124; --gris:#5f6368; }
   * { box-sizing: border-box; }
-  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background: var(--suave); color: #202124; }
-  main { max-width: 760px; margin: 0 auto; padding: 16px; }
-  h1 { font-size: 1.4rem; margin: 8px 0 4px; }
-  .sub { color: #5f6368; margin: 0 0 16px; }
-  section { background: #fff; border: 1px solid var(--borde); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-  h2 { font-size: 1.05rem; margin: 0 0 12px; }
-  label { display: block; font-size: .9rem; margin: 10px 0 4px; color: #3c4043; }
-  input { width: 100%; padding: 10px; border: 1px solid var(--borde); border-radius: 8px; font-size: 1rem; }
-  .fila { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  button { margin-top: 14px; padding: 12px 18px; border: 0; border-radius: 8px; background: #1a73e8; color: #fff; font-size: 1rem; cursor: pointer; }
-  button.sec { background: #e8eaed; color: #202124; padding: 6px 10px; font-size: .85rem; margin: 0; }
-  .veredicto { font-size: 1.25rem; font-weight: 600; padding: 14px; border-radius: 10px; margin-bottom: 10px; }
+  html, body { height: 100%; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background: var(--suave); color: var(--texto); font-size: 14px; }
+  .app { max-width: 1240px; height: 100vh; margin: 0 auto; padding: 12px 16px; display: grid; grid-template-rows: auto 1fr auto; gap: 12px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 1.15rem; margin: 0; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font-size: .78rem; padding: 3px 9px; border-radius: 99px; background: #fff; border: 1px solid var(--borde); color: var(--gris); white-space: nowrap; }
+  .chip.on { color: var(--ok); border-color: #b7dfc3; background: #eef8f1; }
+  main { display: grid; grid-template-columns: minmax(320px, 5fr) 6fr; gap: 12px; min-height: 0; }
+  .card { background: #fff; border: 1px solid var(--borde); border-radius: 12px; padding: 14px; min-height: 0; }
+  .card h2 { font-size: .95rem; margin: 0 0 10px; }
+  .col { display: flex; flex-direction: column; }
+  .foto { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 14px; border: 2px dashed var(--azul); border-radius: 10px; color: var(--azul); font-weight: 600; cursor: pointer; background: #f8fbff; }
+  .foto:hover { background: #eef4fe; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+  .full { grid-column: 1 / -1; }
+  label { display: block; font-size: .78rem; margin: 0 0 3px; color: var(--gris); }
+  input { width: 100%; padding: 7px 9px; border: 1px solid var(--borde); border-radius: 7px; font-size: .92rem; }
+  input:focus { outline: 2px solid #c6dafc; border-color: var(--azul); }
+  .sep { font-size: .78rem; color: var(--gris); margin: 10px 0 6px; }
+  button { padding: 9px 16px; border: 0; border-radius: 8px; background: var(--azul); color: #fff; font-size: .92rem; cursor: pointer; }
+  button.sec { background: #eef0f3; color: var(--texto); padding: 4px 9px; font-size: .8rem; }
+  .acciones { margin-top: 10px; display: flex; gap: 8px; align-items: center; }
+  .muted { color: var(--gris); font-size: .8rem; }
+  .aviso { background: #fef7e0; color: #7a4a00; border-radius: 8px; padding: 7px 9px; font-size: .82rem; margin-top: 8px; }
+  #resultado { overflow-y: auto; }
+  .vacio { height: 100%; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--gris); padding: 20px; }
+  .veredicto { font-size: 1.15rem; font-weight: 600; padding: 12px 14px; border-radius: 10px; margin-bottom: 8px; }
   .verificado { background: #e6f4ea; color: var(--ok); }
   .revisar { background: #fef7e0; color: var(--warn); }
   .no_encontrado { background: #fce8e6; color: var(--bad); }
-  ul { padding-left: 18px; } li { margin: 6px 0; }
-  .mov { border: 1px solid var(--borde); border-radius: 8px; padding: 10px; margin: 8px 0; font-size: .92rem; }
-  .chip { display: inline-block; font-size: .75rem; padding: 2px 8px; border-radius: 99px; background: #e8f0fe; color: #1967d2; margin-right: 6px; }
-  .estado span { display: inline-block; margin-right: 12px; font-size: .9rem; }
-  .muted { color: #5f6368; font-size: .85rem; }
-  .foto { display: block; text-align: center; padding: 18px; border: 2px dashed #1a73e8; border-radius: 12px; color: #1a73e8; font-weight: 600; font-size: 1.05rem; cursor: pointer; background: #f8fbff; }
-  .aviso { background: #fef7e0; color: #7a4a00; border-radius: 8px; padding: 10px; font-size: .9rem; margin-top: 10px; }
-  @media (max-width: 520px) { .fila { grid-template-columns: 1fr; } }
+  ul { padding-left: 18px; margin: 6px 0; } li { margin: 3px 0; font-size: .86rem; }
+  .mov { border: 1px solid var(--borde); border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-size: .86rem; display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+  .tag { display: inline-block; font-size: .72rem; padding: 1px 7px; border-radius: 99px; background: #e8f0fe; color: #1967d2; margin-right: 4px; }
+  .bancos { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; padding: 10px 14px; }
+  .bancos h2 { margin: 0 6px 6px 0; }
+  .bancos .campo { width: 170px; }
+  .bancos input[type=file] { padding: 5px; width: 230px; }
+  .bancos button { padding: 7px 12px; }
+  .lista { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 200px; }
+  .extracto { font-size: .78rem; background: var(--suave); border: 1px solid var(--borde); border-radius: 8px; padding: 4px 6px 4px 9px; display: flex; gap: 6px; align-items: center; }
+  .extracto.viejo { border-color: #f3d48a; background: #fff8e5; }
+  .extracto button { padding: 1px 7px; font-size: .75rem; background: transparent; color: var(--gris); }
+  @media (max-width: 860px) {
+    .app { height: auto; }
+    main { grid-template-columns: 1fr; }
+    .bancos .campo, .bancos input[type=file] { width: 100%; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <h1>Verificador de pagos</h1>
-  <p class="sub">Sacale una foto al comprobante que te mandaron y te digo si el dinero entró de verdad.</p>
+<div class="app">
+  <header>
+    <h1>Verificador de pagos</h1>
+    <div class="chips" id="estado"></div>
+  </header>
 
-  <section>
-    <h2>1. Comprobante</h2>
-    <label class="foto" for="foto">📷 Sacar o elegir foto del comprobante</label>
-    <input id="foto" type="file" accept="image/*,application/pdf" hidden>
-    <p id="leyendo" class="muted" hidden>Leyendo el comprobante…</p>
-    <div id="dudas"></div>
-    <p class="muted">O completá los datos a mano:</p>
-    <form id="f">
-      <div class="fila">
-        <div><label for="monto">Monto</label><input id="monto" name="monto" inputmode="decimal" placeholder="45.000,00" required></div>
-        <div><label for="fecha">Fecha</label><input id="fecha" name="fecha" type="date" required></div>
-      </div>
-      <label for="nroOperacion">Número de operación o comprobante (si figura)</label>
-      <input id="nroOperacion" name="nroOperacion" placeholder="Ej. 98765432101">
-      <label for="cbuDestino">CBU/CVU de destino que muestra el comprobante (si figura)</label>
-      <input id="cbuDestino" name="cbuDestino" inputmode="numeric" placeholder="22 números">
-      <label for="pagador">Nombre de quien pagó (opcional)</label>
-      <input id="pagador" name="pagador" placeholder="Juan Pérez">
-      <button type="submit">Verificar pago</button>
+  <main>
+    <section class="card col">
+      <h2>Comprobante</h2>
+      <label class="foto" for="foto">📷 Sacar o elegir foto del comprobante</label>
+      <input id="foto" type="file" accept="image/*,application/pdf" hidden>
+      <p id="leyendo" class="muted" hidden>Leyendo el comprobante…</p>
+      <div id="dudas"></div>
+      <p class="sep">O completá los datos a mano:</p>
+      <form id="f">
+        <div class="grid2">
+          <div><label for="monto">Monto</label><input id="monto" name="monto" inputmode="decimal" placeholder="45.000,00" required></div>
+          <div><label for="fecha">Fecha</label><input id="fecha" name="fecha" type="date" required></div>
+          <div><label for="nroOperacion">N° de operación</label><input id="nroOperacion" name="nroOperacion" placeholder="Si figura"></div>
+          <div><label for="cbuDestino">CBU/CVU de destino</label><input id="cbuDestino" name="cbuDestino" inputmode="numeric" placeholder="22 números"></div>
+          <div class="full"><label for="pagador">Quién pagó</label><input id="pagador" name="pagador" placeholder="Opcional"></div>
+        </div>
+        <div class="acciones">
+          <button type="submit">Verificar pago</button>
+          <button type="button" class="sec" id="limpiar">Limpiar</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card col" id="resultado">
+      <div class="vacio">Sacale una foto al comprobante o cargá los datos,<br>y acá te digo si el dinero entró.</div>
+    </section>
+  </main>
+
+  <section class="card bancos">
+    <h2>Movimientos de tus bancos</h2>
+    <form id="fx" class="bancos" style="padding:0">
+      <div class="campo"><label for="banco">Banco</label><input id="banco" name="banco" placeholder="Bancor, Galicia…" required></div>
+      <div><label for="archivo">Excel o CSV del homebanking</label><input id="archivo" name="archivo" type="file" accept=".csv,.xls,.xlsx" required></div>
+      <button type="submit">Subir</button>
     </form>
+    <div class="lista" id="extractos"></div>
   </section>
-
-  <section id="resultado" hidden></section>
-
-  <section>
-    <h2>2. Movimientos de tus bancos</h2>
-    <p class="muted">Bajá los movimientos del homebanking en Excel o CSV y subilos acá. Uno por banco: el nuevo reemplaza al anterior.</p>
-    <form id="fx">
-      <div class="fila">
-        <div><label for="banco">Banco</label><input id="banco" name="banco" placeholder="Bancor, Galicia…" required></div>
-        <div><label for="archivo">Archivo</label><input id="archivo" name="archivo" type="file" accept=".csv,.xls,.xlsx" required></div>
-      </div>
-      <button type="submit">Subir movimientos</button>
-    </form>
-    <div id="extractos"></div>
-  </section>
-
-  <section class="estado" id="estado"></section>
-</main>
+</div>
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const pesos = (n) => '$ ' + Number(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-$('#fecha').value = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+const hoy = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+const fechaCorta = (f) => f ? f.slice(8, 10) + '/' + f.slice(5, 7) : '';
+const VACIO = $('#resultado').innerHTML;
+$('#fecha').value = hoy();
 
 async function cargarEstado() {
   const r = await fetch('/api/estado'); const e = await r.json();
-  $('#estado').innerHTML = `<span>Mercado Pago: ${e.mercadoPago ? '✅ conectado' : '⚪ sin conectar'}</span>
-    <span>Lectura de fotos: ${e.lecturaFotos ? '✅' : '⚪ sin configurar'}</span>
-    <span>Mis cuentas cargadas: ${e.misCuentas}</span>
-    <span>Contraseña: ${e.conContrasena ? '✅' : '⚠️ sin contraseña'}</span>`;
-  $('#extractos').innerHTML = e.extractos.map((x) => `<div class="mov"><b>${esc(x.banco)}</b> · ${x.cantidad} movimientos del ${esc(x.desde)} al ${esc(x.hasta)}
-    <button class="sec" data-borrar="${esc(x.id)}">Quitar</button></div>`).join('') || '<p class="muted">Todavía no subiste movimientos.</p>';
+  const chip = (on, texto) => `<span class="chip ${on ? 'on' : ''}">${on ? '✓' : '○'} ${texto}</span>`;
+  $('#estado').innerHTML = chip(e.mercadoPago, 'Mercado Pago') + chip(e.lecturaFotos, 'Lectura de fotos')
+    + chip(e.misCuentas > 0, `Mis cuentas: ${e.misCuentas}`) + chip(e.conContrasena, 'Contraseña');
+  const limite = new Date(Date.now() - 7 * 86400e3).toISOString().slice(0, 10);
+  $('#extractos').innerHTML = e.extractos.map((x) => `<span class="extracto ${x.hasta < limite ? 'viejo' : ''}" title="${x.cantidad} movimientos">
+      <b>${esc(x.banco)}</b> ${esc(fechaCorta(x.desde))} al ${esc(fechaCorta(x.hasta))}
+      <button data-borrar="${esc(x.id)}" title="Quitar">✕</button></span>`).join('')
+    || '<span class="muted">Todavía no subiste movimientos.</span>';
 }
 
 $('#extractos').addEventListener('click', async (ev) => {
@@ -101,20 +132,18 @@ $('#fx').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const r = await fetch('/api/extractos', { method: 'POST', body: new FormData(ev.target) });
   const j = await r.json();
-  alertaSimple(r.ok ? `Listo: ${j.cantidad} movimientos de ${j.banco} (${j.desde} al ${j.hasta}).` : j.error);
+  mensaje(r.ok ? `Listo: ${j.cantidad} movimientos de ${j.banco}, del ${j.desde} al ${j.hasta}.` : j.error);
   if (r.ok) ev.target.reset();
   cargarEstado();
 });
 
-function alertaSimple(t) { const s = $('#resultado'); s.hidden = false; s.innerHTML = `<p>${esc(t)}</p>`; }
+function mensaje(t) { $('#resultado').innerHTML = `<div class="vacio">${esc(t)}</div>`; }
 
-const TEXTO = {
-  verificado: '✅ El pago entró',
-  revisar: '⚠️ Revisalo: hay algo parecido pero no es seguro',
-  no_encontrado: '❌ No encontré este pago en tus cuentas',
-};
+$('#limpiar').addEventListener('click', () => {
+  $('#f').reset(); $('#fecha').value = hoy(); $('#dudas').innerHTML = ''; $('#resultado').innerHTML = VACIO;
+});
 
-// Achica la foto en el teléfono antes de mandarla (más rápido y dentro del límite).
+// Achica la foto antes de mandarla (más rápido y dentro del límite).
 function achicar(archivo, lado = 1600) {
   return new Promise((ok) => {
     if (!archivo.type.startsWith('image/')) return ok(archivo);
@@ -133,7 +162,7 @@ function achicar(archivo, lado = 1600) {
 
 $('#foto').addEventListener('change', async (ev) => {
   const archivo = ev.target.files[0]; if (!archivo) return;
-  $('#leyendo').hidden = false; $('#dudas').innerHTML = ''; $('#resultado').hidden = true;
+  $('#leyendo').hidden = false; $('#dudas').innerHTML = ''; mensaje('Leyendo el comprobante…');
   try {
     const fd = new FormData(); fd.append('foto', await achicar(archivo));
     const r = await fetch('/api/leer-comprobante', { method: 'POST', body: fd });
@@ -147,9 +176,9 @@ $('#foto').addEventListener('change', async (ev) => {
     if (j.titularDestino) avisos.unshift('Destinatario según el comprobante: ' + j.titularDestino + '.');
     $('#dudas').innerHTML = avisos.length ? '<div class="aviso">' + avisos.map(esc).join('<br>') + '</div>' : '';
     if (j.monto && j.fecha) await verificarAhora();
-    else alertaSimple('No pude leer el monto o la fecha. Completalos a mano y tocá Verificar pago.');
+    else mensaje('No pude leer el monto o la fecha. Completalos a mano y tocá Verificar pago.');
   } catch (e) {
-    alertaSimple(e.message || 'No pude leer la foto.');
+    mensaje(e.message || 'No pude leer la foto.');
   } finally {
     $('#leyendo').hidden = true; ev.target.value = '';
   }
@@ -157,25 +186,32 @@ $('#foto').addEventListener('change', async (ev) => {
 
 $('#f').addEventListener('submit', (ev) => { ev.preventDefault(); verificarAhora(); });
 
+const TEXTO = {
+  verificado: '✅ El pago entró',
+  revisar: '⚠️ Revisalo: hay algo parecido, pero no es seguro',
+  no_encontrado: '❌ No encontré este pago en tus cuentas',
+};
+
 async function verificarAhora() {
   const datos = Object.fromEntries(new FormData($('#f')));
+  mensaje('Buscando el pago…');
   const r = await fetch('/api/verificar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
   const j = await r.json();
-  if (!r.ok) return alertaSimple(j.error);
-  const s = $('#resultado'); s.hidden = false;
+  if (!r.ok) return mensaje(j.error);
+  const s = $('#resultado');
   s.innerHTML = `<div class="veredicto ${j.veredicto}">${TEXTO[j.veredicto]}</div>
-    <p class="muted">Revisé: ${j.fuentes.map(esc).join(', ') || 'ninguna fuente'} · ${pesos(j.monto)} del ${esc(j.fecha)}</p>
+    <p class="muted">${pesos(j.monto)} del ${esc(j.fecha)} · Revisé: ${j.fuentes.map(esc).join(', ') || 'ninguna fuente'}</p>
     ${j.alertas.length ? '<ul>' + j.alertas.map((a) => `<li>${esc(a)}</li>`).join('') + '</ul>' : ''}
-    ${j.hallazgos.map((h, i) => `<div class="mov"><span class="chip">${esc(h.fuente)}</span><span class="chip">coincidencia ${esc(h.fuerza)}</span>
-      ${pesos(h.monto)} · ${esc(String(h.fecha).slice(0, 16).replace('T', ' '))}<br>
-      <span class="muted">${esc([h.descripcion, h.referencia, h.pagador, h.id && h.fuente === 'Mercado Pago' ? 'Operación ' + h.id : ''].filter(Boolean).join(' · '))}</span>
-      ${h.yaUsado ? `<br><b>Ya lo marcaste como cobrado (${esc(h.yaUsado.nota || h.yaUsado.cuando.slice(0, 10))}).</b>` : `<br><button class="sec" data-i="${i}">Marcar como cobrado</button>`}
+    ${j.hallazgos.map((h, i) => `<div class="mov"><div><span class="tag">${esc(h.fuente)}</span><span class="tag">${esc(h.fuerza)}</span>
+      <b>${pesos(h.monto)}</b> · ${esc(String(h.fecha).slice(0, 16).replace('T', ' '))}<br>
+      <span class="muted">${esc([h.descripcion, h.referencia, h.pagador, h.id && h.fuente === 'Mercado Pago' ? 'Operación ' + h.id : ''].filter(Boolean).join(' · '))}</span></div>
+      ${h.yaUsado ? `<b class="muted">Ya cobrado (${esc(h.yaUsado.nota || h.yaUsado.cuando.slice(0, 10))})</b>` : `<button class="sec" data-i="${i}">Marcar cobrado</button>`}
     </div>`).join('')}`;
   s.querySelectorAll('button[data-i]').forEach((b) => b.addEventListener('click', async () => {
     const h = j.hallazgos[b.dataset.i];
     const nota = prompt('Nota para acordarte (ej. venta mochila Bubba a Juan):', datos.pagador || '') ?? '';
     await fetch('/api/marcar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fuente: h.fuente, id: h.id, nota }) });
-    b.replaceWith(Object.assign(document.createElement('b'), { textContent: 'Marcado como cobrado.' }));
+    b.replaceWith(Object.assign(document.createElement('b'), { className: 'muted', textContent: 'Marcado como cobrado' }));
   }));
 }
 
