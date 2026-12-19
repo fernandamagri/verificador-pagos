@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#1a73e8">
 <link rel="icon" href="/icono-192.png">
 <style>
-  :root { --ok:#137333; --warn:#b06000; --bad:#c5221f; --azul:#1a73e8; --borde:#dfe1e5; --suave:#f4f6f9; --texto:#202124; --gris:#5f6368; }
+  :root { --ok:#137333; --warn:#b06000; --bad:#c5221f; --azul:#1a73e8; --borde:#e4e7ec; --suave:#f5f7fb; --texto:#1d2433; --gris:#667085; }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background: var(--suave); color: var(--texto); font-size: 14px; }
@@ -25,11 +25,33 @@
   .mini .pdf { font-size: 2.2rem; padding: 0 10px; }
   .mini .info { font-size: .82rem; color: var(--gris); }
   .mini .info b { color: var(--texto); display: block; margin-bottom: 2px; }
-  .girando { display: inline-block; width: 12px; height: 12px; border: 2px solid #c6dafc; border-top-color: var(--azul); border-radius: 50%; animation: gira .8s linear infinite; vertical-align: -2px; margin-right: 5px; }
+  .girando { display: inline-block; width: 12px; height: 12px; border: 2px solid color-mix(in srgb, var(--azul) 25%, #fff); border-top-color: var(--azul); border-radius: 50%; animation: gira .8s linear infinite; vertical-align: -2px; margin-right: 5px; }
   @keyframes gira { to { transform: rotate(360deg); } }
-  .arrastrando .foto { background: #e3edfd; border-style: solid; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-  h1 { font-size: 1.15rem; margin: 0; }
+  .arrastrando .foto { background: color-mix(in srgb, var(--azul) 14%, #fff); border-style: solid; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: 10px 14px; }
+  .identidad { display: flex; align-items: center; gap: 11px; min-width: 0; }
+  .marca { width: 42px; height: 42px; flex: none; border-radius: 11px; background: var(--azul); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.2rem; overflow: hidden; }
+  .marca.conlogo { background: #fff; border: 1px solid var(--borde); }
+  .marca img { width: 100%; height: 100%; object-fit: contain; }
+  h1 { font-size: 1.08rem; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bajada { font-size: .78rem; color: var(--gris); }
+  .derecha { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .card { box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+  dialog { border: 0; border-radius: 16px; padding: 0; width: min(560px, 94vw); max-height: 92vh; box-shadow: 0 20px 60px rgba(16,24,40,.25); }
+  dialog::backdrop { background: rgba(16,24,40,.45); }
+  .dlg { padding: 18px 20px; overflow-y: auto; max-height: calc(92vh - 64px); }
+  .dlg h2 { font-size: 1.05rem; margin: 0 0 4px; }
+  .dlg h3 { font-size: .85rem; margin: 18px 0 8px; color: var(--gris); text-transform: uppercase; letter-spacing: .04em; }
+  .dlg .fila { display: flex; gap: 10px; align-items: center; }
+  .dlg textarea { width: 100%; min-height: 70px; padding: 8px 9px; border: 1px solid var(--borde); border-radius: 7px; font: inherit; font-size: .9rem; }
+  .dlg input[type=color] { width: 46px; height: 36px; padding: 2px; }
+  .dlg .estadoclave { font-size: .8rem; margin: 4px 0 0; }
+  .dlg .ok { color: var(--ok); } .dlg .falta { color: var(--warn); }
+  .dlg-pie { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--borde); background: var(--suave); }
+  .bienvenida { background: color-mix(in srgb, var(--azul) 8%, #fff); border-radius: 10px; padding: 10px 12px; font-size: .88rem; margin: 10px 0 0; }
+  .msgcfg { font-size: .86rem; margin: 10px 0 0; }
+  .logo-prev { width: 56px; height: 56px; border: 1px solid var(--borde); border-radius: 12px; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #fff; color: var(--gris); font-size: .7rem; }
+  .logo-prev img { width: 100%; height: 100%; object-fit: contain; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; }
   .chip { font-size: .78rem; padding: 3px 9px; border-radius: 99px; background: #fff; border: 1px solid var(--borde); color: var(--gris); white-space: nowrap; }
   .chip.on { color: var(--ok); border-color: #b7dfc3; background: #eef8f1; }
@@ -37,16 +59,17 @@
   .card { background: #fff; border: 1px solid var(--borde); border-radius: 12px; padding: 14px; min-height: 0; }
   .card h2 { font-size: .95rem; margin: 0 0 10px; }
   .col { display: flex; flex-direction: column; }
-  .foto { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 14px; border: 2px dashed var(--azul); border-radius: 10px; color: var(--azul); font-weight: 600; cursor: pointer; background: #f8fbff; }
-  .foto:hover { background: #eef4fe; }
+  .foto { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 14px; border: 2px dashed var(--azul); border-radius: 10px; color: var(--azul); font-weight: 600; cursor: pointer; background: color-mix(in srgb, var(--azul) 4%, #fff); }
+  .foto:hover { background: color-mix(in srgb, var(--azul) 9%, #fff); }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
   .full { grid-column: 1 / -1; }
   label { display: block; font-size: .78rem; margin: 0 0 3px; color: var(--gris); }
   input { width: 100%; padding: 7px 9px; border: 1px solid var(--borde); border-radius: 7px; font-size: .92rem; }
-  input:focus { outline: 2px solid #c6dafc; border-color: var(--azul); }
+  input:focus { outline: 2px solid color-mix(in srgb, var(--azul) 25%, transparent); border-color: var(--azul); }
   .sep { font-size: .78rem; color: var(--gris); margin: 10px 0 6px; }
   button { padding: 9px 16px; border: 0; border-radius: 8px; background: var(--azul); color: #fff; font-size: .92rem; cursor: pointer; }
-  button.sec { background: #eef0f3; color: var(--texto); padding: 4px 9px; font-size: .8rem; }
+  a.boton { text-decoration: none; border-radius: 8px; display: inline-block; }
+  button.sec, a.sec { background: #eef0f3; color: var(--texto); padding: 4px 9px; font-size: .8rem; }
   .acciones { margin-top: 10px; display: flex; gap: 8px; align-items: center; }
   .muted { color: var(--gris); font-size: .8rem; }
   .aviso { background: #fef7e0; color: #7a4a00; border-radius: 8px; padding: 7px 9px; font-size: .82rem; margin-top: 8px; }
@@ -79,8 +102,16 @@
 <body>
 <div class="app">
   <header>
-    <h1 id="titulo">Verificador de pagos</h1>
-    <div class="chips"><span id="estado" class="chips"></span><button class="sec" id="verHistorial" type="button">Historial</button></div>
+    <div class="identidad">
+      <div class="marca" id="marca">✓</div>
+      <div style="min-width:0"><h1 id="titulo">Verificador de pagos</h1><div class="bajada" id="bajada">Verificador de pagos · Planet.com</div></div>
+    </div>
+    <div class="derecha">
+      <span id="estado" class="chips"></span>
+      <button class="sec" id="verHistorial" type="button">Historial</button>
+      <button class="sec" id="abrirConfig" type="button">⚙️ Configuración</button>
+      <a class="sec boton" href="/salir">Salir</a>
+    </div>
   </header>
 
   <main>
@@ -124,6 +155,43 @@
     <div class="lista" id="extractos"></div>
   </section>
 </div>
+
+<dialog id="config">
+  <form id="fcfg" method="dialog">
+    <div class="dlg">
+      <h2>Configuración</h2>
+      <p class="bienvenida" id="bienvenida" hidden>¡Bienvenido! Completá los datos de tu negocio para empezar. Lo podés cambiar cuando quieras.</p>
+
+      <h3>Tu negocio</h3>
+      <div class="grid2">
+        <div class="full"><label for="cfgNegocio">Nombre del negocio</label><input id="cfgNegocio" maxlength="60" placeholder="Ej. Farmacia del Centro"></div>
+        <div><label>Logo</label>
+          <div class="fila"><div class="logo-prev" id="logoPrev">Sin logo</div>
+            <div><input id="cfgLogo" type="file" accept="image/png,image/jpeg,image/webp" style="width:190px"><br><button type="button" class="sec" id="quitarLogo" hidden>Quitar logo</button></div></div>
+        </div>
+        <div><label for="cfgColor">Color</label><div class="fila"><input id="cfgColor" type="color" value="#1a73e8"><span class="muted">El de tu marca</span></div></div>
+      </div>
+
+      <h3>Cuentas donde cobrás</h3>
+      <label for="cfgCuentas">CBU o CVU, uno por línea (22 números). Sirve para avisarte si un comprobante fue a otra cuenta.</label>
+      <textarea id="cfgCuentas" inputmode="numeric" placeholder="0000000000000000000000"></textarea>
+
+      <h3>Conexiones</h3>
+      <label for="cfgMp">Mercado Pago: Access Token de producción</label>
+      <input id="cfgMp" type="password" autocomplete="off" placeholder="Pegá el token para cambiarlo">
+      <p class="estadoclave" id="estMp"></p>
+      <label for="cfgLectura" style="margin-top:10px">Lectura de fotos: clave de Anthropic</label>
+      <input id="cfgLectura" type="password" autocomplete="off" placeholder="Pegá la clave para cambiarla">
+      <p class="estadoclave" id="estLectura"></p>
+      <p class="estadoclave" id="estSupabase" style="margin-top:10px"></p>
+      <p class="msgcfg" id="msgCfg"></p>
+    </div>
+    <div class="dlg-pie">
+      <button type="button" class="sec" id="cerrarConfig" style="padding:9px 14px">Cerrar</button>
+      <button type="submit" id="guardarConfig">Guardar</button>
+    </div>
+  </form>
+</dialog>
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -133,19 +201,118 @@ const fechaCorta = (f) => f ? f.slice(8, 10) + '/' + f.slice(5, 7) : '';
 const VACIO = $('#resultado').innerHTML;
 $('#fecha').value = hoy();
 
+// Si la sesión venció, volver a la pantalla de ingreso.
+const fetchOriginal = window.fetch.bind(window);
+window.fetch = async (...a) => {
+  const r = await fetchOriginal(...a);
+  if (r.status === 401) { location.href = '/ingresar'; throw new Error('Tu sesión terminó.'); }
+  return r;
+};
+
+function aplicarMarca(e) {
+  if (/^#[0-9a-f]{6}$/i.test(e.color || '')) {
+    document.documentElement.style.setProperty('--azul', e.color);
+    document.querySelector('meta[name=theme-color]').content = e.color;
+  }
+  const marca = $('#marca');
+  $('#titulo').textContent = e.negocio || 'Verificador de pagos';
+  $('#bajada').textContent = e.negocio ? 'Verificador de pagos · Planet.com' : 'Planet.com';
+  document.title = e.negocio ? `Verificador · ${e.negocio}` : 'Verificador de pagos';
+  marca.classList.remove('conlogo');
+  marca.textContent = e.negocio ? e.negocio.trim().charAt(0).toUpperCase() : '✓';
+  if (e.logo) {
+    const img = new Image(); img.alt = ''; img.src = '/logo?v=' + Date.now();
+    img.onload = () => { marca.textContent = ''; marca.classList.add('conlogo'); marca.appendChild(img); };
+  }
+}
+
+let configMostrada = false;
 async function cargarEstado() {
   const r = await fetch('/api/estado'); const e = await r.json();
+  aplicarMarca(e);
   const chip = (on, texto) => `<span class="chip ${on ? 'on' : ''}">${on ? '✓' : '○'} ${texto}</span>`;
   $('#estado').innerHTML = chip(e.mercadoPago, 'Mercado Pago') + chip(e.lecturaFotos, 'Lectura de fotos')
-    + chip(e.misCuentas > 0, `Mis cuentas: ${e.misCuentas}`) + chip(e.conContrasena, 'Contraseña') + chip(e.guardado && !e.problemaGuardado, e.guardado ? (e.problemaGuardado ? 'Supabase sin preparar' : 'Guardado en Supabase') : 'Sin guardar');
+    + chip(e.misCuentas > 0, `Mis cuentas: ${e.misCuentas}`) + chip(e.guardado && !e.problemaGuardado, e.guardado ? (e.problemaGuardado ? 'Supabase sin preparar' : 'Datos guardados') : 'Sin guardar');
   if (e.problemaGuardado) mensaje(e.problemaGuardado);
-  if (e.negocio) { $('#titulo').textContent = `Verificador de pagos · ${e.negocio}`; document.title = `Verificador · ${e.negocio}`; }
+  if (!e.configurada && !configMostrada) { configMostrada = true; abrirConfig(true); }
   const limite = new Date(Date.now() - 7 * 86400e3).toISOString().slice(0, 10);
   $('#extractos').innerHTML = e.extractos.map((x) => `<span class="extracto ${x.hasta < limite ? 'viejo' : ''}" title="${x.cantidad} movimientos">
       <b>${esc(x.banco)}</b> ${esc(fechaCorta(x.desde))} al ${esc(fechaCorta(x.hasta))}
       <button data-borrar="${esc(x.id)}" title="Quitar">✕</button></span>`).join('')
     || '<span class="muted">Todavía no subiste movimientos.</span>';
 }
+
+// ---- Configuración ----
+const ORIGEN = { app: 'cargado desde la app', render: 'cargado en Render' };
+function estadoClave(el, d, nombre, quitar) {
+  el.innerHTML = d.cargado
+    ? `<span class="ok">✓ ${nombre} conectado</span> <span class="muted">(${esc(d.final)}, ${ORIGEN[d.origen] || ''})</span>`
+      + (d.origen === 'app' ? ` <button type="button" class="sec" data-quitar="${quitar}">Quitar</button>` : '')
+    : `<span class="falta">○ Falta cargar ${nombre}</span>`;
+}
+
+async function abrirConfig(bienvenida) {
+  const r = await fetch('/api/config'); const c = await r.json();
+  if (!r.ok) return mensaje(c.error);
+  $('#bienvenida').hidden = !bienvenida;
+  $('#cfgNegocio').value = c.negocio || '';
+  $('#cfgColor').value = c.color || '#1a73e8';
+  $('#cfgCuentas').value = (c.misCuentas || []).join('\n');
+  $('#cfgMp').value = ''; $('#cfgLectura').value = ''; $('#cfgLogo').value = '';
+  $('#logoPrev').innerHTML = c.logo ? `<img alt="" src="/logo?v=${Date.now()}">` : 'Sin logo';
+  $('#quitarLogo').hidden = !c.logo;
+  estadoClave($('#estMp'), c.mercadoPago, 'Mercado Pago', 'Mp');
+  estadoClave($('#estLectura'), c.lectura, 'Lectura de fotos', 'Lectura');
+  $('#estSupabase').innerHTML = c.supabase.conectado
+    ? (c.supabase.problema ? `<span class="falta">○ ${esc(c.supabase.problema)}</span>` : '<span class="ok">✓ Datos guardados en Supabase</span>')
+    : '<span class="falta">○ Sin Supabase: los datos se borran al reiniciar. Se configura al instalar.</span>';
+  $('#msgCfg').textContent = '';
+  if (!$('#config').open) $('#config').showModal();
+}
+
+$('#abrirConfig').addEventListener('click', () => abrirConfig(false));
+$('#cerrarConfig').addEventListener('click', () => $('#config').close());
+
+$('#cfgLogo').addEventListener('change', () => {
+  const f = $('#cfgLogo').files[0]; if (!f) return;
+  $('#logoPrev').innerHTML = `<img alt="" src="${URL.createObjectURL(f)}">`;
+});
+
+$('#quitarLogo').addEventListener('click', async () => {
+  await fetch('/api/config/logo', { method: 'DELETE' });
+  $('#logoPrev').innerHTML = 'Sin logo'; $('#quitarLogo').hidden = true; cargarEstado();
+});
+
+$('#fcfg').addEventListener('click', async (ev) => {
+  const q = ev.target.dataset.quitar; if (!q) return;
+  if (!confirm(q === 'Mp' ? '¿Quitar el token de Mercado Pago cargado desde la app?' : '¿Quitar la clave de lectura cargada desde la app?')) return;
+  await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ['quitar' + q]: true }) });
+  abrirConfig(false); cargarEstado();
+});
+
+$('#fcfg').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const msg = $('#msgCfg'); const boton = $('#guardarConfig');
+  boton.disabled = true; msg.className = 'msgcfg muted'; msg.innerHTML = '<span class="girando"></span>Guardando…';
+  try {
+    const f = $('#cfgLogo').files[0];
+    if (f) {
+      const fd = new FormData(); fd.append('logo', f);
+      const rl = await fetch('/api/config/logo', { method: 'POST', body: fd }); const jl = await rl.json();
+      if (!rl.ok) throw new Error(jl.error);
+    }
+    const cuerpo = { negocio: $('#cfgNegocio').value, color: $('#cfgColor').value, misCuentas: $('#cfgCuentas').value };
+    if ($('#cfgMp').value.trim()) cuerpo.mpToken = $('#cfgMp').value.trim();
+    if ($('#cfgLectura').value.trim()) cuerpo.claveLectura = $('#cfgLectura').value.trim();
+    const r = await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    await cargarEstado();
+    $('#config').close();
+  } catch (e) {
+    msg.className = 'msgcfg falta'; msg.textContent = e.message;
+  } finally { boton.disabled = false; }
+});
 
 $('#extractos').addEventListener('click', async (ev) => {
   const id = ev.target.dataset.borrar; if (!id) return;

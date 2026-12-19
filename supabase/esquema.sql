@@ -58,11 +58,19 @@ create table if not exists public.vp_usados (
   comprobante_id uuid references public.vp_comprobantes(id) on delete set null
 );
 
+-- Datos del negocio que se cargan desde la pantalla Configuración.
+create table if not exists public.vp_config (
+  clave text primary key,
+  valor jsonb,
+  actualizado timestamptz not null default now()
+);
+
 -- Nadie entra a estas tablas desde afuera: solo la app, con la clave secreta.
 alter table public.vp_extractos enable row level security;
 alter table public.vp_movimientos enable row level security;
 alter table public.vp_comprobantes enable row level security;
 alter table public.vp_usados enable row level security;
+alter table public.vp_config enable row level security;
 
 -- Carpeta privada para las fotos de los comprobantes.
 insert into storage.buckets (id, name, public)

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ingresar · Verificador de pagos</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#1a73e8">
+<link rel="icon" href="/icono-192.png">
+<style>
+  :root { --azul: #1a73e8; --texto: #1d2433; --gris: #667085; --borde: #e4e7ec; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: var(--texto);
+    background: radial-gradient(1200px 600px at 50% -10%, color-mix(in srgb, var(--azul) 16%, #fff), #f5f7fb 60%); padding: 20px; }
+  .tarjeta { width: 100%; max-width: 380px; background: #fff; border: 1px solid var(--borde); border-radius: 18px; padding: 30px 28px 26px;
+    box-shadow: 0 12px 40px rgba(16, 24, 40, .08); text-align: center; }
+  .marca { width: 72px; height: 72px; margin: 0 auto 14px; border-radius: 18px; display: flex; align-items: center; justify-content: center;
+    background: var(--azul); color: #fff; font-size: 1.9rem; font-weight: 700; overflow: hidden; }
+  .marca.conlogo { background: #fff; border: 1px solid var(--borde); }
+  .marca img { width: 100%; height: 100%; object-fit: contain; }
+  h1 { font-size: 1.3rem; margin: 0 0 4px; }
+  .sub { color: var(--gris); font-size: .9rem; margin: 0 0 22px; }
+  form { text-align: left; }
+  label { display: block; font-size: .82rem; color: var(--gris); margin-bottom: 6px; }
+  .campo { position: relative; }
+  input { width: 100%; padding: 12px 44px 12px 12px; border: 1px solid var(--borde); border-radius: 10px; font-size: 1rem; }
+  input:focus { outline: 3px solid color-mix(in srgb, var(--azul) 25%, transparent); border-color: var(--azul); }
+  .ver { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; cursor: pointer; font-size: 1.05rem; padding: 6px; color: var(--gris); }
+  button[type=submit] { margin-top: 16px; width: 100%; padding: 12px; border: 0; border-radius: 10px; background: var(--azul); color: #fff; font-size: 1rem; font-weight: 600; cursor: pointer; }
+  button[type=submit]:hover { filter: brightness(.95); }
+  .error { background: #fef3f2; color: #b42318; border-radius: 10px; padding: 9px 11px; font-size: .86rem; margin-bottom: 14px; }
+  .pie { color: var(--gris); font-size: .8rem; }
+</style>
+</head>
+<body>
+  <main class="tarjeta">
+    <div class="marca" id="marca">✓</div>
+    <h1 id="negocio">Verificador de pagos</h1>
+    <p class="sub" id="sub">Ingresá para revisar tus cobros</p>
+    <div class="error" id="error" hidden></div>
+    <form method="post" action="/ingresar">
+      <label for="clave">Contraseña</label>
+      <div class="campo">
+        <input id="clave" name="clave" type="password" autocomplete="current-password" required autofocus>
+        <button class="ver" type="button" id="ver" aria-label="Mostrar la contraseña">👁</button>
+      </div>
+      <button type="submit">Ingresar</button>
+    </form>
+  </main>
+  <p class="pie">Verificador de pagos · Planet.com</p>
+<script>
+const q = new URLSearchParams(location.search);
+const error = document.getElementById('error');
+if (q.has('error')) { error.textContent = 'La contraseña no es correcta.'; error.hidden = false; }
+if (q.has('espera')) { error.textContent = 'Hubo muchos intentos. Esperá unos minutos y probá de nuevo.'; error.hidden = false; }
+document.getElementById('ver').addEventListener('click', () => {
+  const c = document.getElementById('clave'); c.type = c.type === 'password' ? 'text' : 'password'; c.focus();
+});
+fetch('/api/marca').then((r) => r.json()).then((m) => {
+  if (/^#[0-9a-f]{6}$/i.test(m.color)) {
+    document.documentElement.style.setProperty('--azul', m.color);
+    document.querySelector('meta[name=theme-color]').content = m.color;
+  }
+  const marca = document.getElementById('marca');
+  if (m.negocio) {
+    document.getElementById('negocio').textContent = m.negocio;
+    document.getElementById('sub').textContent = 'Verificador de pagos';
+    document.title = 'Ingresar · ' + m.negocio;
+    marca.textContent = m.negocio.trim().charAt(0).toUpperCase();
+  }
+  if (m.logo) {
+    const img = new Image(); img.alt = ''; img.src = '/logo';
+    img.onload = () => { marca.textContent = ''; marca.classList.add('conlogo'); marca.appendChild(img); };
+  }
+}).catch(() => {});
+</script>
+</body>
+</html>

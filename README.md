@@ -26,7 +26,11 @@ Formas de cargar un comprobante:
 - Arrastrar la imagen desde WhatsApp Web, o copiarla y pegarla con Ctrl+V.
 - En Android: instalar la app (menú de Chrome → Instalar app) y desde WhatsApp tocar **Compartir** → Verificador.
 
-## Configuración (variables de entorno)
+## Configuración
+
+Al entrar por primera vez se abre **⚙️ Configuración**: nombre del negocio, logo, color, CBU/CVU, token de Mercado Pago y clave de lectura. Lo que se guarda ahí tiene prioridad sobre las variables de entorno. Las únicas obligatorias en Render son `APP_PASSWORD`, `SUPABASE_URL` y `SUPABASE_SERVICE_KEY`.
+
+### Variables de entorno
 
 | Variable | Para qué |
 |---|---|

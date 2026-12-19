@@ -1,6 +1,5 @@
 'use strict';
 const path = require('path');
-const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
 const { leerExtracto } = require('./lib/extractos');
@@ -8,18 +7,22 @@ const { MercadoPago } = require('./lib/mercadopago');
 const { verificar } = require('./lib/verificar');
 const { LectorFotos } = require('./lib/leerFoto');
 const { crearAlmacen } = require('./lib/almacen');
+const { Configuracion, separarCuentas, finalDe } = require('./lib/config');
+const { crearValor, sesionValida, cookieSesion, cookieBorrar, iguales, Limitador } = require('./lib/sesion');
 const { parseMonto, parseFecha } = require('./lib/normalize');
 
-// ---- Configuración (todo por variables de entorno, nada de claves en el código) ----
+// ---- Configuración: claves por variables de entorno o desde la pantalla Configuración, nunca en el código ----
 const PORT = process.env.PORT || 3000;
-const MIS_CUENTAS = (process.env.MIS_CUENTAS || '').split(/[,;\s]+/).filter(Boolean);
-// Archivos que el navegador pide sin contraseña para poder instalar la app (no muestran datos).
-const PUBLICOS = new Set(['/manifest.webmanifest', '/sw.js', '/icono-192.png', '/icono-512.png']);
+// Lo que se puede ver sin ingresar: lo necesario para instalar la app y la pantalla de ingreso (no muestran datos).
+const PUBLICOS = new Set(['/manifest.webmanifest', '/sw.js', '/icono-192.png', '/icono-512.png', '/ingresar', '/salir', '/logo', '/api/marca']);
+const TIPOS_LOGO = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+const COLOR_OK = /^#[0-9a-f]{6}$/i;
 
-function crearApp({ mp, almacen, lector, password = process.env.APP_PASSWORD || '', enRender = Boolean(process.env.RENDER) } = {}) {
-  mp = mp || new MercadoPago({ token: process.env.MP_ACCESS_TOKEN });
-  lector = lector || new LectorFotos();
+function crearApp({ mp, almacen, lector, password = process.env.APP_PASSWORD || '', enRender = Boolean(process.env.RENDER), probarMp, env = process.env } = {}) {
   almacen = almacen || crearAlmacen();
+  const config = new Configuracion({ almacen, env, mp, lector });
+  probarMp = probarMp || ((token) => new MercadoPago({ token }).miId());
+  const limitador = new Limitador();
   // Una vez que Supabase está bien preparado no se vuelve a revisar; si falta algo, se revisa en cada carga.
   let guardadoOk = false;
   const chequearGuardado = async () => {
@@ -30,7 +33,36 @@ function crearApp({ mp, almacen, lector, password = process.env.APP_PASSWORD || 
   };
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '200kb' }));
+  const seguro = (req) => enRender || req.secure;
+  const envolver = (fn) => (req, res) => fn(req, res).catch((e) => res.status(400).json({ error: e.message }));
+
+  // ---- Ingreso ----
+  app.get('/ingresar', (req, res) => {
+    if (password && sesionValida(req.headers.cookie, password)) return res.redirect(303, '/');
+    res.set('Cache-Control', 'no-store').sendFile(path.join(__dirname, 'public', 'ingresar.html'));
+  });
+
+  app.post('/ingresar', express.urlencoded({ extended: false, limit: '10kb' }), (req, res) => {
+    if (!password) return res.redirect(303, '/');
+    const ip = req.ip || '';
+    if (limitador.bloqueado(ip)) return res.redirect(303, '/ingresar?espera=1');
+    if (!iguales(String((req.body || {}).clave || ''), password)) {
+      limitador.fallo(ip);
+      return res.redirect(303, '/ingresar?error=1');
+    }
+    limitador.exito(ip);
+    res.set('Set-Cookie', cookieSesion(crearValor(password), seguro(req))).redirect(303, '/');
+  });
+
+  app.get('/salir', (req, res) => res.set('Set-Cookie', cookieBorrar(seguro(req))).redirect(303, '/ingresar'));
+
+  const basicOk = (req) => {
+    const [tipo, valor] = (req.headers.authorization || '').split(' ');
+    if (tipo !== 'Basic' || !valor) return false;
+    return iguales(Buffer.from(valor, 'base64').toString().split(':').slice(1).join(':'), password);
+  };
 
   app.use((req, res, next) => {
     if (PUBLICOS.has(req.path)) return next();
@@ -38,27 +70,108 @@ function crearApp({ mp, almacen, lector, password = process.env.APP_PASSWORD || 
       if (enRender) return res.status(503).send('Falta cargar APP_PASSWORD en Render (Environment) para usar la app.');
       return next();
     }
-    const [tipo, valor] = (req.headers.authorization || '').split(' ');
-    const pass = tipo === 'Basic' && valor ? Buffer.from(valor, 'base64').toString().split(':').slice(1).join(':') : '';
-    const a = crypto.createHash('sha256').update(pass).digest();
-    const b = crypto.createHash('sha256').update(password).digest();
-    if (crypto.timingSafeEqual(a, b)) return next();
-    res.set('WWW-Authenticate', 'Basic realm="Verificador de pagos"').status(401).send('Necesitás la contraseña.');
+    if (!sesionValida(req.headers.cookie, password) && !basicOk(req)) {
+      if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Tu sesión terminó. Volvé a ingresar.', ingresar: true });
+      return res.redirect(303, '/ingresar');
+    }
+    // Cambios solo desde la propia app (protege contra páginas ajenas que intenten mandar datos).
+    const origen = req.headers.origin;
+    if (!['GET', 'HEAD'].includes(req.method) && req.path !== '/compartir' && origen && origen !== 'null') {
+      let host = '';
+      try { host = new URL(origen).host; } catch { /* origen inválido */ }
+      if (host !== req.headers.host) return res.status(403).json({ error: 'Pedido rechazado.' });
+    }
+    next();
   });
 
   app.use(express.static(path.join(__dirname, 'public')));
   const subir = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
-  const envolver = (fn) => (req, res) => fn(req, res).catch((e) => res.status(400).json({ error: e.message }));
+
+  // ---- Marca del negocio (también la usa la pantalla de ingreso) ----
+  app.get('/api/marca', envolver(async (req, res) => {
+    const c = await config.actual();
+    res.json({ negocio: c.negocio, color: c.color, logo: Boolean(c.logo) });
+  }));
+
+  app.get('/logo', envolver(async (req, res) => {
+    const c = await config.actual();
+    const buf = c.logo ? await almacen.leerArchivo(c.logo.ruta) : null;
+    if (!buf) return res.status(404).end();
+    res.set({ 'Content-Type': c.logo.tipo, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' }).send(buf);
+  }));
+
+  // ---- Configuración ----
+  app.get('/api/config', envolver(async (req, res) => {
+    const c = await config.actual();
+    res.json({
+      negocio: c.negocio, color: c.color, logo: Boolean(c.logo), misCuentas: c.misCuentas, configurada: c.configurada,
+      mercadoPago: { cargado: Boolean(c.mpToken), final: finalDe(c.mpToken), origen: c.mpOrigen },
+      lectura: { cargado: Boolean(c.claveLectura), final: finalDe(c.claveLectura), origen: c.lecturaOrigen },
+      supabase: { conectado: almacen.persistente, problema: await chequearGuardado() },
+    });
+  }));
+
+  app.post('/api/config', envolver(async (req, res) => {
+    const b = req.body || {};
+    const cambios = {};
+    if (b.negocio !== undefined) cambios.negocio = String(b.negocio).trim().slice(0, 60);
+    if (b.color !== undefined) {
+      if (!COLOR_OK.test(String(b.color))) throw new Error('El color no es válido.');
+      cambios.color = String(b.color).toLowerCase();
+    }
+    if (b.misCuentas !== undefined) {
+      const cuentas = Array.isArray(b.misCuentas) ? b.misCuentas.map((x) => String(x).replace(/\D/g, '')).filter(Boolean) : separarCuentas(b.misCuentas);
+      const malas = cuentas.filter((x) => x.length !== 22);
+      if (malas.length) throw new Error(`Cada CBU o CVU tiene 22 números. Revisá: ${malas.join(', ')}`);
+      cambios.misCuentas = [...new Set(cuentas)];
+    }
+    let mpConectado = null;
+    if (b.quitarMp) cambios.mpToken = null;
+    else if (b.mpToken) {
+      const token = String(b.mpToken).trim();
+      try { await probarMp(token); } catch { throw new Error('Mercado Pago no aceptó ese token. Copiá el Access Token de producción.'); }
+      cambios.mpToken = token; mpConectado = true;
+    }
+    if (b.quitarLectura) cambios.claveLectura = null;
+    else if (b.claveLectura) {
+      const clave = String(b.claveLectura).trim();
+      if (clave.length < 20 || /\s/.test(clave)) throw new Error('La clave de lectura no parece completa. Copiala de nuevo.');
+      cambios.claveLectura = clave;
+    }
+    await config.guardar(cambios);
+    res.json({ ok: true, mpConectado });
+  }));
+
+  app.post('/api/config/logo', subir.single('logo'), envolver(async (req, res) => {
+    const f = req.file;
+    if (!f) throw new Error('Elegí la imagen del logo.');
+    const ext = TIPOS_LOGO[f.mimetype];
+    if (!ext) throw new Error('El logo tiene que ser PNG, JPG o WEBP.');
+    if (f.size > 1024 * 1024) throw new Error('El logo pesa más de 1 MB. Probá con una imagen más chica.');
+    const ruta = await almacen.subirArchivo(`config/logo.${ext}`, f.buffer, f.mimetype);
+    await config.guardar({ logo: { ruta, tipo: f.mimetype } });
+    res.json({ ok: true });
+  }));
+
+  app.delete('/api/config/logo', envolver(async (req, res) => {
+    await config.guardar({ logo: null });
+    res.json({ ok: true });
+  }));
 
   app.get('/api/estado', envolver(async (req, res) => {
+    const c = await config.actual();
+    const { mp, lector } = await config.servicios_();
     res.json({
       mercadoPago: mp.configurado,
       lecturaFotos: lector.configurado,
-      misCuentas: MIS_CUENTAS.length,
+      misCuentas: c.misCuentas.length,
       conContrasena: Boolean(password),
       guardado: almacen.persistente,
       problemaGuardado: await chequearGuardado(),
-      negocio: (process.env.NOMBRE_NEGOCIO || '').trim().slice(0, 60),
+      negocio: c.negocio,
+      color: c.color,
+      logo: Boolean(c.logo),
+      configurada: c.configurada,
       extractos: await almacen.listarExtractos(),
     });
   }));
@@ -67,6 +180,7 @@ function crearApp({ mp, almacen, lector, password = process.env.APP_PASSWORD || 
     if (!req.file) throw new Error('Elegí el archivo del extracto.');
     const banco = String(req.body.banco || '').trim().slice(0, 60) || 'Banco';
     const esPdf = req.file.mimetype === 'application/pdf' || /\.pdf$/i.test(req.file.originalname);
+    const { lector } = await config.servicios_();
     const r = esPdf ? await lector.leerExtractoPdf(req.file.buffer) : leerExtracto(req.file.buffer, banco);
     if (!r.movimientos.length) throw new Error('El archivo no tiene movimientos que pueda leer.');
     const ex = await almacen.guardarExtracto({ banco, archivo: req.file.originalname, desde: r.desde, hasta: r.hasta, columnas: r.columnas, movimientos: r.movimientos });
@@ -80,6 +194,7 @@ function crearApp({ mp, almacen, lector, password = process.env.APP_PASSWORD || 
 
   // Lee la foto o el PDF del comprobante, la guarda y devuelve los datos para el formulario.
   async function leerYGuardar(file, origen) {
+    const { lector } = await config.servicios_();
     const datos = await lector.leer(file.buffer, file.mimetype);
     // Si ese mismo comprobante (mismo número de operación) ya estaba guardado, se usa el mismo registro.
     const previo = datos.nroOperacion ? await almacen.buscarPorOperacion(datos.nroOperacion).catch(() => null) : null;
@@ -116,7 +231,9 @@ function crearApp({ mp, almacen, lector, password = process.env.APP_PASSWORD || 
     if (!monto || monto <= 0) throw new Error('Poné el monto del comprobante.');
     if (!fecha) throw new Error('Poné la fecha del comprobante.');
     const extractos = await almacen.extractosParaVerificar(monto, fecha);
-    const r = await verificar(comp, { misCuentas: MIS_CUENTAS, mp, extractos, consultarUsados: (c) => almacen.consultarUsados(c) });
+    const c = await config.actual();
+    const { mp } = await config.servicios_();
+    const r = await verificar(comp, { misCuentas: c.misCuentas, mp, extractos, consultarUsados: (c) => almacen.consultarUsados(c) });
     let id = comp.comprobanteId;
 
     // ¿Es el mismo comprobante que ya verificaste y marcaste cobrado? Entonces no es un repetido: es el mismo.
@@ -190,8 +307,6 @@ if (require.main === module) {
   crearApp().listen(PORT, () => {
     console.log(`Verificador de pagos en http://localhost:${PORT}`);
     if (!process.env.APP_PASSWORD) console.warn('Aviso: sin APP_PASSWORD, cualquiera con el link puede entrar.');
-    if (!process.env.MP_ACCESS_TOKEN) console.warn('Aviso: sin MP_ACCESS_TOKEN no se consulta Mercado Pago.');
-    if (!process.env.ANTHROPIC_API_KEY) console.warn('Aviso: sin ANTHROPIC_API_KEY no se leen fotos ni PDF.');
     if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) console.warn('Aviso: sin SUPABASE_URL y SUPABASE_SERVICE_KEY los datos se borran al reiniciar.');
     else crearAlmacen().chequear().then((p) => { if (p) console.warn('Aviso: ' + p); else console.log('Supabase listo.'); }).catch((e) => console.warn('Aviso: no pude conectar con Supabase: ' + e.message));
   });
