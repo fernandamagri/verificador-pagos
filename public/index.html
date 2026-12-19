@@ -16,6 +16,14 @@
   .hist { width: 100%; border-collapse: collapse; font-size: .84rem; }
   .hist th, .hist td { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--borde); }
   .hist th { color: var(--gris); font-weight: 500; font-size: .76rem; }
+  .mini { display: none; gap: 10px; align-items: center; margin-top: 8px; padding: 6px; border: 1px solid var(--borde); border-radius: 10px; background: var(--suave); }
+  .mini.si { display: flex; }
+  .mini img { height: 110px; max-width: 45%; object-fit: contain; border-radius: 6px; background: #fff; cursor: zoom-in; }
+  .mini .pdf { font-size: 2.2rem; padding: 0 10px; }
+  .mini .info { font-size: .82rem; color: var(--gris); }
+  .mini .info b { color: var(--texto); display: block; margin-bottom: 2px; }
+  .girando { display: inline-block; width: 12px; height: 12px; border: 2px solid #c6dafc; border-top-color: var(--azul); border-radius: 50%; animation: gira .8s linear infinite; vertical-align: -2px; margin-right: 5px; }
+  @keyframes gira { to { transform: rotate(360deg); } }
   .arrastrando .foto { background: #e3edfd; border-style: solid; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   h1 { font-size: 1.15rem; margin: 0; }
@@ -76,6 +84,7 @@
       <h2>Comprobante</h2>
       <label class="foto" for="foto">📷 Sacar o elegir foto del comprobante</label>
       <input id="foto" type="file" accept="image/*,application/pdf" hidden>
+      <div class="mini" id="mini"></div>
       <p id="leyendo" class="muted" hidden>Leyendo el comprobante…</p>
       <div id="dudas"></div>
       <p class="sep">O completá los datos a mano:</p>
@@ -150,7 +159,7 @@ $('#fx').addEventListener('submit', async (ev) => {
 function mensaje(t) { $('#resultado').innerHTML = `<div class="vacio">${esc(t)}</div>`; }
 
 $('#limpiar').addEventListener('click', () => {
-  $('#f').reset(); $('#comprobanteId').value = ''; $('#fecha').value = hoy(); $('#dudas').innerHTML = ''; $('#resultado').innerHTML = VACIO;
+  $('#f').reset(); mostrarMini(''); $('#comprobanteId').value = ''; $('#fecha').value = hoy(); $('#dudas').innerHTML = ''; $('#resultado').innerHTML = VACIO;
 });
 
 // Achica la foto antes de mandarla (más rápido y dentro del límite).
@@ -188,6 +197,17 @@ document.addEventListener('paste', (e) => {
   if (item) procesarArchivo(item.getAsFile());
 });
 
+// Muestra una fotito del comprobante que se está leyendo o verificando.
+function mostrarMini(src, estado, nombre, esPdf) {
+  const m = $('#mini');
+  if (!src && !esPdf) { m.classList.remove('si'); m.innerHTML = ''; return; }
+  const visual = esPdf ? '<span class="pdf">📄</span>' : `<img src="${esc(src)}" alt="Comprobante" title="Ver más grande">`;
+  m.innerHTML = visual + `<div class="info"><b>${esc(nombre || 'Comprobante')}</b><span id="miniEstado">${estado || ''}</span></div>`;
+  m.classList.add('si');
+  const img = m.querySelector('img'); if (img) img.onclick = () => window.open(src, '_blank');
+}
+function estadoMini(html) { const e = $('#miniEstado'); if (e) e.innerHTML = html; }
+
 function completar(j) {
   $('#comprobanteId').value = j.comprobanteId || j.id || '';
   const monto = j.monto ?? '';
@@ -205,6 +225,8 @@ function completar(j) {
 }
 
 async function procesarArchivo(archivo) {
+  const esPdf = archivo.type === 'application/pdf';
+  mostrarMini(esPdf ? '' : URL.createObjectURL(archivo), '<span class="girando"></span>Leyendo los datos…', archivo.name || 'Foto pegada', esPdf);
   $('#leyendo').hidden = false; $('#dudas').innerHTML = ''; mensaje('Leyendo el comprobante…');
   try {
     const fd = new FormData(); fd.append('foto', await achicar(archivo));
@@ -212,9 +234,11 @@ async function procesarArchivo(archivo) {
     const j = await r.json();
     if (!r.ok) throw new Error(j.error);
     completar(j);
+    estadoMini([j.monto ? pesos(j.monto) : '', j.pagador].filter(Boolean).map(esc).join(' · '));
     if (j.monto && j.fecha) await verificarAhora();
     else mensaje('No pude leer el monto o la fecha. Completalos a mano y tocá Verificar pago.');
   } catch (e) {
+    estadoMini('No se pudo leer');
     mensaje(e.message || 'No pude leer la foto.');
   } finally {
     $('#leyendo').hidden = true;
@@ -232,9 +256,12 @@ const TEXTO = {
 async function verificarAhora() {
   const datos = Object.fromEntries(new FormData($('#f')));
   mensaje('Buscando el pago…');
+  const antes = $('#miniEstado')?.innerHTML || '';
+  estadoMini('<span class="girando"></span>Buscando el pago…');
   const r = await fetch('/api/verificar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
   const j = await r.json();
-  if (!r.ok) return mensaje(j.error);
+  if (!r.ok) { estadoMini(antes); return mensaje(j.error); }
+  estadoMini(`${{ verificado: '✅ Entró', revisar: '⚠️ Revisar', no_encontrado: '❌ No encontrado' }[j.veredicto]}${antes && !antes.includes('girando') ? ' · ' + antes : ''}`);
   if (j.comprobanteId) $('#comprobanteId').value = j.comprobanteId;
   const s = $('#resultado');
   s.innerHTML = `<div class="veredicto ${j.veredicto}">${TEXTO[j.veredicto]}</div>
@@ -276,6 +303,7 @@ $('#verHistorial').addEventListener('click', async () => {
   const c = await r.json();
   if (!r.ok) return mensaje(c.error);
   completar(c);
+  if (c.foto_path) mostrarMini('/api/comprobantes/' + encodeURIComponent(c.id) + '/foto', esc(c.monto ? pesos(c.monto) : ''), 'Compartido desde WhatsApp', c.foto_path.endsWith('.pdf'));
   if (c.monto && c.fecha) verificarAhora(); else mensaje('No pude leer el monto o la fecha. Completalos a mano y tocá Verificar pago.');
 })();
 
