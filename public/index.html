@@ -78,7 +78,8 @@
           <div><label for="fecha">Fecha</label><input id="fecha" name="fecha" type="date" required></div>
           <div><label for="nroOperacion">N° de operación</label><input id="nroOperacion" name="nroOperacion" placeholder="Si figura"></div>
           <div><label for="cbuDestino">CBU/CVU de destino</label><input id="cbuDestino" name="cbuDestino" inputmode="numeric" placeholder="22 números"></div>
-          <div class="full"><label for="pagador">Quién pagó</label><input id="pagador" name="pagador" placeholder="Opcional"></div>
+          <div><label for="pagador">Quién pagó</label><input id="pagador" name="pagador" placeholder="Opcional"></div>
+          <div><label for="cuitPagador">CUIT de quien pagó</label><input id="cuitPagador" name="cuitPagador" inputmode="numeric" placeholder="Opcional"></div>
         </div>
         <div class="acciones">
           <button type="submit">Verificar pago</button>
@@ -170,7 +171,7 @@ $('#foto').addEventListener('change', async (ev) => {
     if (!r.ok) throw new Error(j.error);
     $('#monto').value = j.monto ? String(j.monto).replace('.', ',') : '';
     if (j.fecha) $('#fecha').value = j.fecha;
-    $('#nroOperacion').value = j.nroOperacion; $('#cbuDestino').value = j.cbuDestino; $('#pagador').value = j.pagador;
+    $('#nroOperacion').value = j.nroOperacion; $('#cbuDestino').value = j.cbuDestino; $('#pagador').value = j.pagador; $('#cuitPagador').value = j.cuitPagador || '';
     const avisos = [...j.dudas];
     if (j.moneda && j.moneda !== 'ARS') avisos.push('El comprobante está en ' + j.moneda + '.');
     if (j.titularDestino) avisos.unshift('Destinatario según el comprobante: ' + j.titularDestino + '.');

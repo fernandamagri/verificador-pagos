@@ -115,7 +115,7 @@ test('comprobante repetido: el movimiento ya se marcó como cobrado', async () =
 
 test('el extracto no llega a la fecha del comprobante: lo avisa', async () => {
   const r = await verificar({ monto: '10.000', fecha: '2026-12-18' }, ctx({ mp: null }));
-  assert.ok(r.alertas.some((a) => a.includes('cargá uno más nuevo')));
+  assert.ok(r.alertas.some((a) => a.includes('subí uno más nuevo')));
 });
 
 // ---- Lectura de fotos (con un cliente de Claude falso, sin salir a internet) ----
@@ -160,4 +160,17 @@ test('sin clave de Claude, avisa en vez de fallar', async () => {
   const lector = new LectorFotos({ cliente: null });
   lector.cliente = null;
   await assert.rejects(lector.leer(Buffer.from('x'), 'image/png'), /ANTHROPIC_API_KEY/);
+});
+
+test('el CUIT de quien pagó en el movimiento del banco confirma el pago', async () => {
+  const hoja = XLSX.utils.aoa_to_sheet([['Fecha', 'Descripción', 'Importe'],
+    ['29/09/2026', 'TRANSFERENCIA DE TERCEROS | HORACIO PERALTA | 20385392452 | VARIOS', '277.000,00'],
+    ['29/09/2026', 'TRANSFERENCIA DE TERCEROS | OTRA PERSONA | 27111111112', '277.000,00']]);
+  const libro = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(libro, hoja, 'Movs');
+  const ex = { banco: 'Galicia', ...leerExtracto(XLSX.write(libro, { type: 'buffer', bookType: 'xlsx' }), 'Galicia') };
+  const viejo = { banco: 'Galicia SEP', ...leerExtracto(CSV, 'Galicia SEP'), hasta: '2026-09-25' };
+  const r = await verificar({ monto: '277000', fecha: '2026-09-29', cuitPagador: '20-38539245-2' }, ctx({ mp: null, extractos: [viejo, ex] }));
+  assert.strictEqual(r.veredicto, 'verificado');
+  assert.strictEqual(r.hallazgos[0].fuerza, 'fuerte');
+  assert.ok(!r.alertas.some((a) => a.includes('más nuevo')), 'no avisa por el extracto viejo si otro cubre la fecha');
 });
