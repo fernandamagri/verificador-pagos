@@ -71,6 +71,9 @@ function crearApp({ mp, almacen, lector, password = process.env.APP_PASSWORD || 
   // Lee la foto o el PDF del comprobante, la guarda y devuelve los datos para el formulario.
   async function leerYGuardar(file, origen) {
     const datos = await lector.leer(file.buffer, file.mimetype);
+    // Si ese mismo comprobante (mismo número de operación) ya estaba guardado, se usa el mismo registro.
+    const previo = datos.nroOperacion ? await almacen.buscarPorOperacion(datos.nroOperacion).catch(() => null) : null;
+    if (previo) return { ...datos, comprobanteId: previo.id, yaGuardado: true };
     const id = await almacen.crearComprobante({ origen, ...aFilas(datos) });
     try {
       const ruta = await almacen.subirFoto(id, file.buffer, file.mimetype);
@@ -104,10 +107,24 @@ function crearApp({ mp, almacen, lector, password = process.env.APP_PASSWORD || 
     if (!fecha) throw new Error('Poné la fecha del comprobante.');
     const extractos = await almacen.extractosParaVerificar(monto, fecha);
     const r = await verificar(comp, { misCuentas: MIS_CUENTAS, mp, extractos, consultarUsados: (c) => almacen.consultarUsados(c) });
-    const campos = { ...aFilas({ ...comp, monto, fecha }), veredicto: r.veredicto, verificado_en: new Date().toISOString(), hallazgo: r.hallazgos[0] || null, alertas: r.alertas };
     let id = comp.comprobanteId;
+
+    // ¿Es el mismo comprobante que ya verificaste y marcaste cobrado? Entonces no es un repetido: es el mismo.
+    let previo = id ? await almacen.obtenerComprobante(id).catch(() => null) : null;
+    if ((!previo || !previo.cobrado) && comp.nroOperacion) {
+      const otro = await almacen.buscarPorOperacion(String(comp.nroOperacion).trim(), id).catch(() => null);
+      if (otro && (otro.cobrado || !previo)) previo = otro;
+    }
+    if (previo && previo.cobrado && r.hallazgos.length && r.hallazgos.every((h) => h.yaUsado)) {
+      r.veredicto = 'ya_cobrado';
+      r.alertas = r.alertas.filter((a) => !a.includes('comprobante repetido'));
+      r.previo = { id: previo.id, cuando: previo.verificado_en || previo.creado, nota: previo.nota || '' };
+      id = previo.id;
+    }
+    const guardar = r.veredicto === 'ya_cobrado' ? {} : { ...aFilas({ ...comp, monto, fecha }), veredicto: r.veredicto, verificado_en: new Date().toISOString(), hallazgo: r.hallazgos[0] || null, alertas: r.alertas };
+    const campos = guardar;
     try {
-      if (id) await almacen.actualizarComprobante(id, campos);
+      if (id) { if (Object.keys(campos).length) await almacen.actualizarComprobante(id, campos); }
       else id = await almacen.crearComprobante({ origen: 'manual', ...campos });
     } catch (e) { r.alertas.push(`No pude guardar el comprobante: ${e.message}`); }
     res.json({ ...r, comprobanteId: id });

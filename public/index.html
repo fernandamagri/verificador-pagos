@@ -56,6 +56,7 @@
   .verificado { background: #e6f4ea; color: var(--ok); }
   .revisar { background: #fef7e0; color: var(--warn); }
   .no_encontrado { background: #fce8e6; color: var(--bad); }
+  .ya_cobrado { background: #e8f0fe; color: #1967d2; }
   ul { padding-left: 18px; margin: 6px 0; } li { margin: 3px 0; font-size: .86rem; }
   .mov { border: 1px solid var(--borde); border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-size: .86rem; display: flex; justify-content: space-between; gap: 10px; align-items: center; }
   .tag { display: inline-block; font-size: .72rem; padding: 1px 7px; border-radius: 99px; background: #e8f0fe; color: #1967d2; margin-right: 4px; }
@@ -255,6 +256,7 @@ const TEXTO = {
   verificado: '✅ El pago entró',
   revisar: '⚠️ Revisalo: hay algo parecido, pero no es seguro',
   no_encontrado: '❌ No encontré este pago en tus cuentas',
+  ya_cobrado: '🔁 Ya lo verificaste: este comprobante está cobrado',
 };
 
 async function verificarAhora() {
@@ -265,10 +267,12 @@ async function verificarAhora() {
   const r = await fetch('/api/verificar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
   const j = await r.json();
   if (!r.ok) { estadoMini(antes); return mensaje(j.error); }
-  estadoMini(`${{ verificado: '✅ Entró', revisar: '⚠️ Revisar', no_encontrado: '❌ No encontrado' }[j.veredicto]}${antes && !antes.includes('girando') ? ' · ' + antes : ''}`);
+  const base = antes.replace(/^(✅|⚠️|❌|🔁)[^·]*· /, '');
+  estadoMini(`${{ verificado: '✅ Entró', revisar: '⚠️ Revisar', no_encontrado: '❌ No encontrado', ya_cobrado: '🔁 Ya cobrado' }[j.veredicto]}${base && !base.includes('girando') ? ' · ' + base : ''}`);
   if (j.comprobanteId) $('#comprobanteId').value = j.comprobanteId;
   const s = $('#resultado');
   s.innerHTML = `<div class="veredicto ${j.veredicto}">${TEXTO[j.veredicto]}</div>
+    ${j.previo ? `<p>Lo marcaste como cobrado el ${esc(new Date(j.previo.cuando).toLocaleDateString('es-AR'))}${j.previo.nota ? ' (' + esc(j.previo.nota) + ')' : ''}. La plata entró y no hace falta hacer nada.</p>` : ''}
     <p class="muted">${pesos(j.monto)} del ${esc(j.fecha)} · Revisé: ${j.fuentes.map(esc).join(', ') || 'ninguna fuente'}</p>
     ${j.alertas.length ? '<ul>' + j.alertas.map((a) => `<li>${esc(a)}</li>`).join('') + '</ul>' : ''}
     ${j.hallazgos.map((h, i) => `<div class="mov"><div><span class="tag">${esc(h.fuente)}</span><span class="tag">${esc(h.fuerza)}</span>
@@ -284,7 +288,7 @@ async function verificarAhora() {
   }));
 }
 
-const ICONO = { verificado: '✅', revisar: '⚠️', no_encontrado: '❌' };
+const ICONO = { verificado: '✅', revisar: '⚠️', no_encontrado: '❌', ya_cobrado: '🔁' };
 $('#verHistorial').addEventListener('click', async () => {
   mensaje('Cargando historial…');
   const r = await fetch('/api/comprobantes?limite=50'); const lista = await r.json();

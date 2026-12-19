@@ -44,9 +44,13 @@ test('foto -> verificar -> marcar cobrado -> el mismo comprobante otra vez avisa
   const h = v1.hallazgos[0];
   await fetch(base + '/api/marcar', { method: 'POST', headers: json, body: JSON.stringify({ fuente: h.fuente, id: h.id, nota: 'venta', comprobanteId: leido.comprobanteId }) });
 
+  // El mismo comprobante (mismo número de operación) cargado a mano: ya cobrado.
   const v2 = await (await fetch(base + '/api/verificar', { method: 'POST', headers: json, body: JSON.stringify({ monto: '128.500', fecha: '2026-12-17', nroOperacion: '77788899' }) })).json();
-  assert.strictEqual(v2.veredicto, 'no_encontrado');
-  assert.ok(v2.alertas.some((a) => a.includes('comprobante repetido')));
+  assert.strictEqual(v2.veredicto, 'ya_cobrado');
+  // Otro comprobante distinto que apunta a la misma plata: posible comprobante repetido.
+  const v3 = await (await fetch(base + '/api/verificar', { method: 'POST', headers: json, body: JSON.stringify({ monto: '128.500', fecha: '2026-12-17', nroOperacion: '55555555' }) })).json();
+  assert.strictEqual(v3.veredicto, 'no_encontrado');
+  assert.ok(v3.alertas.some((a) => a.includes('comprobante repetido')));
 
   const hist = await (await fetch(base + '/api/comprobantes', { headers: auth })).json();
   assert.strictEqual(hist.length, 2);
@@ -67,4 +71,26 @@ test('lo compartido desde WhatsApp se guarda y abre la app con ese comprobante',
   const r = await fetch(base + '/compartir', { method: 'POST', body: fd, headers: auth, redirect: 'manual' });
   assert.strictEqual(r.status, 303);
   assert.match(r.headers.get('location'), /^\/\?c=/);
+}));
+
+test('el mismo comprobante otra vez dice "ya cobrado", no "no encontrado"', async () => conServidor(async (base, auth, almacen) => {
+  const fd = new FormData(); fd.append('archivo', new Blob([CSV]), 'bancor.csv'); fd.append('banco', 'Bancor');
+  await fetch(base + '/api/extractos', { method: 'POST', body: fd, headers: auth });
+  const json = { ...auth, 'Content-Type': 'application/json' };
+  const subirFoto = async () => {
+    const ff = new FormData(); ff.append('foto', new Blob([Buffer.from('jpg')], { type: 'image/jpeg' }), 'c.jpg');
+    return (await fetch(base + '/api/leer-comprobante', { method: 'POST', body: ff, headers: auth })).json();
+  };
+  const a = await subirFoto();
+  const v1 = await (await fetch(base + '/api/verificar', { method: 'POST', headers: json, body: JSON.stringify(a) })).json();
+  const h = v1.hallazgos[0];
+  await fetch(base + '/api/marcar', { method: 'POST', headers: json, body: JSON.stringify({ fuente: h.fuente, id: h.id, nota: 'venta', comprobanteId: a.comprobanteId }) });
+
+  const b = await subirFoto();
+  assert.strictEqual(b.comprobanteId, a.comprobanteId, 'no crea un registro nuevo para el mismo comprobante');
+  const v2 = await (await fetch(base + '/api/verificar', { method: 'POST', headers: json, body: JSON.stringify(b) })).json();
+  assert.strictEqual(v2.veredicto, 'ya_cobrado');
+  assert.ok(!v2.alertas.some((x) => x.includes('repetido')));
+  assert.strictEqual((await almacen.listarComprobantes()).length, 1);
+  assert.strictEqual((await almacen.obtenerComprobante(a.comprobanteId)).veredicto, 'verificado');
 }));
