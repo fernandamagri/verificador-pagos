@@ -83,13 +83,28 @@ Sobre el plan gratis de Render: cada servicio se duerme si pasan 15 minutos sin 
 4. Subí un extracto del banco del cliente (últimos movimientos en PDF o Excel).
 5. Probá con un comprobante real que sepas que entró.
 
-## 7. Entregarla
+## 7. Avisos del celular (cobros al instante)
+
+Así el cliente no depende del resumen del banco: cada aviso de transferencia que la app del banco muestra en su celular llega al verificador en segundos.
+
+Hace falta un **Android** que quede prendido, con la app del banco y sus avisos activados (con iPhone no se puede).
+
+1. En el verificador: **⚙️ Configuración → Avisos del celular**. Escribí el banco (por ejemplo Galicia) y tocá **Copiar**.
+2. En el celular instalá **MacroDroid** (Play Store).
+3. **Agregar macro → Disparadores → Notificación → Notificación recibida**, elegí la app del banco y **Cualquier contenido**. Dale el acceso a notificaciones que pide.
+4. **Acciones → Solicitud HTTP**: método **POST**, pegá la dirección copiada, y en el cuerpo agregá con **…** el título y el texto de la notificación.
+5. Guardá la macro y sacá a MacroDroid del ahorro de batería del celular.
+6. Probá la acción: en Configuración tiene que aparecer **Último aviso**.
+
+Una macro por banco. La dirección tiene una clave propia: no la compartas; si se filtra, **Cambiar clave** y actualizala en MacroDroid. La app solo guarda los avisos de plata que entra (monto, quién pagó y el texto del aviso) y descarta el resto.
+
+## 8. Entregarla
 
 - Pasale al cliente el link y la contraseña en persona o por un medio privado. La sesión queda abierta 30 días en ese dispositivo; **Salir** la cierra.
 - Si hay muchos intentos con contraseña equivocada, la app frena el ingreso unos minutos.
 - En el celular (Android, Chrome): abrir el link → menú ⋮ → **Instalar app**. Así aparece **Verificador** cuando comparte una foto desde WhatsApp.
-- Explicale la rutina: bajar los **últimos movimientos** de cada banco una vez por día y subirlos, y después de cada venta tocar **Marcar como cobrado**.
-- Lo que la app no hace: no entra a los bancos ni mueve plata. Con los bancos depende de los movimientos que se suben; Mercado Pago lo consulta al momento.
+- Explicale la rutina: con los avisos del celular, los cobros por transferencia se confirman solos; si algún banco no avisa, bajar los **últimos movimientos** una vez por día y subirlos. Después de cada venta, tocar **Marcar como cobrado**.
+- Lo que la app no hace: no entra a los bancos ni mueve plata. Mercado Pago lo consulta al momento; los bancos, por los avisos del celular o por los movimientos que se suben.
 
 ## Si algo falla
 

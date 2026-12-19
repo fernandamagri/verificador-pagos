@@ -8,13 +8,15 @@ const { verificar } = require('./lib/verificar');
 const { LectorFotos } = require('./lib/leerFoto');
 const { crearAlmacen } = require('./lib/almacen');
 const { Configuracion, separarCuentas, finalDe } = require('./lib/config');
+const { leerAviso, huellaAviso } = require('./lib/avisos');
+const cryptoNode = require('crypto');
 const { crearValor, sesionValida, cookieSesion, cookieBorrar, iguales, Limitador } = require('./lib/sesion');
 const { parseMonto, parseFecha } = require('./lib/normalize');
 
 // ---- Configuración: claves por variables de entorno o desde la pantalla Configuración, nunca en el código ----
 const PORT = process.env.PORT || 3000;
 // Lo que se puede ver sin ingresar: lo necesario para instalar la app y la pantalla de ingreso (no muestran datos).
-const PUBLICOS = new Set(['/manifest.webmanifest', '/sw.js', '/icono-192.png', '/icono-512.png', '/ingresar', '/salir', '/logo', '/api/marca']);
+const PUBLICOS = new Set(['/manifest.webmanifest', '/sw.js', '/icono-192.png', '/icono-512.png', '/ingresar', '/salir', '/logo', '/api/marca', '/api/aviso']);
 const TIPOS_LOGO = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 const COLOR_OK = /^#[0-9a-f]{6}$/i;
 
@@ -34,6 +36,43 @@ function crearApp({ mp, almacen, lector, password = process.env.APP_PASSWORD || 
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  const hoyAR = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  const limitadorAvisos = new Limitador({ max: 20, ventanaMs: 15 * 60 * 1000 });
+
+  // ---- Avisos del celular: MacroDroid reenvía acá el aviso de la app del banco ----
+  // Va antes del lector de JSON: el texto del aviso puede venir en cualquier formato.
+  app.post('/api/aviso', express.text({ type: () => true, limit: '20kb' }), async (req, res) => {
+    try {
+      const ip = req.ip || '';
+      if (limitadorAvisos.bloqueado(ip)) return res.status(429).json({ error: 'Demasiados intentos.' });
+      const g = await config.guardados();
+      const clave = String(req.query.clave || req.headers['x-clave'] || '');
+      if (!g.tokenAvisos || !clave || !iguales(clave, g.tokenAvisos)) {
+        limitadorAvisos.fallo(ip);
+        return res.status(401).json({ error: 'Clave de avisos incorrecta.' });
+      }
+      let cuerpo = req.body || '';
+      try { cuerpo = JSON.parse(cuerpo); } catch { /* texto plano */ }
+      const a = leerAviso(cuerpo);
+      const bancoBase = String(req.query.banco || '').replace(/[^\p{L}\p{N} .-]/gu, '').trim().slice(0, 40) || 'Banco';
+      const banco = `${bancoBase} (avisos)`;
+      const fecha = hoyAR();
+      let guardado = false;
+      if (a.esCobro) {
+        guardado = await almacen.agregarAviso({
+          banco, fecha, monto: a.monto,
+          descripcion: ('Aviso del celular: ' + a.texto).slice(0, 300),
+          referencia: huellaAviso(banco, a.texto, fecha),
+        });
+      }
+      await config.guardar({ ultimoAviso: { cuando: new Date().toISOString(), banco: bancoBase, cobro: a.esCobro, monto: a.monto || null, repetido: a.esCobro && !guardado } }, { interno: true });
+      res.json({ ok: true, cobro: a.esCobro, guardado, motivo: a.motivo || null });
+    } catch (e) {
+      console.warn('Aviso del celular:', e.message);
+      res.status(500).json({ error: 'No pude guardar el aviso.' });
+    }
+  });
+
   app.use(express.json({ limit: '200kb' }));
   const seguro = (req) => enRender || req.secure;
   const envolver = (fn) => (req, res) => fn(req, res).catch((e) => res.status(400).json({ error: e.message }));
@@ -102,12 +141,15 @@ function crearApp({ mp, almacen, lector, password = process.env.APP_PASSWORD || 
 
   // ---- Configuración ----
   app.get('/api/config', envolver(async (req, res) => {
+    if (!(await config.guardados()).tokenAvisos) await config.guardar({ tokenAvisos: cryptoNode.randomBytes(24).toString('base64url') }, { interno: true });
+    const g = await config.guardados();
     const c = await config.actual();
     res.json({
       negocio: c.negocio, color: c.color, logo: Boolean(c.logo), misCuentas: c.misCuentas, configurada: c.configurada,
       mercadoPago: { cargado: Boolean(c.mpToken), final: finalDe(c.mpToken), origen: c.mpOrigen },
       lectura: { cargado: Boolean(c.claveLectura), final: finalDe(c.claveLectura), origen: c.lecturaOrigen },
       supabase: { conectado: almacen.persistente, problema: await chequearGuardado() },
+      avisos: { clave: g.tokenAvisos, ultimo: g.ultimoAviso || null },
     });
   }));
 
@@ -155,6 +197,11 @@ function crearApp({ mp, almacen, lector, password = process.env.APP_PASSWORD || 
     if (f.size > 1024 * 1024) throw new Error('El logo pesa más de 1 MB. Probá con una imagen más chica.');
     const ruta = await almacen.subirArchivo(`config/logo.${ext}`, f.buffer, f.mimetype);
     await config.guardar({ logo: { ruta, tipo: f.mimetype } });
+    res.json({ ok: true });
+  }));
+
+  app.post('/api/config/avisos/nueva-clave', envolver(async (req, res) => {
+    await config.guardar({ tokenAvisos: cryptoNode.randomBytes(24).toString('base64url') }, { interno: true });
     res.json({ ok: true });
   }));
 

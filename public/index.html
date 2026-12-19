@@ -46,6 +46,7 @@
   .dlg textarea { width: 100%; min-height: 70px; padding: 8px 9px; border: 1px solid var(--borde); border-radius: 7px; font: inherit; font-size: .9rem; }
   .dlg input[type=color] { width: 46px; height: 36px; padding: 2px; }
   .dlg .secreto { -webkit-text-security: disc; font-family: monospace; }
+  .dlg .pasos { padding-left: 18px; margin: 8px 0; } .dlg .pasos li { font-size: .84rem; margin: 5px 0; }
   .dlg .estadoclave { font-size: .8rem; margin: 4px 0 0; }
   .dlg .ok { color: var(--ok); } .dlg .falta { color: var(--warn); }
   .dlg-pie { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--borde); background: var(--suave); }
@@ -185,6 +186,26 @@
       <input id="cfgLectura" type="text" class="secreto" autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-form-type="other" placeholder="Pegá la clave para cambiarla">
       <p class="estadoclave" id="estLectura"></p>
       <p class="estadoclave" id="estSupabase" style="margin-top:10px"></p>
+
+      <h3>Avisos del celular (cobros al instante)</h3>
+      <p class="muted" style="margin:0 0 8px">Cada vez que la app del banco te avisa en el celular que entró una transferencia, ese aviso llega acá en segundos y el pago se confirma sin esperar el resumen. Necesita un Android con MacroDroid.</p>
+      <div class="grid2">
+        <div><label for="avBanco">Banco del aviso</label><input id="avBanco" placeholder="Galicia" value="Galicia"></div>
+        <div class="full"><label for="avUrl">Dirección para MacroDroid</label>
+          <div class="fila"><input id="avUrl" readonly class="secreto" style="flex:1"><button type="button" class="sec" id="avCopiar" style="padding:7px 10px">Copiar</button></div></div>
+      </div>
+      <p class="estadoclave" id="avUltimo"></p>
+      <details style="margin-top:8px"><summary class="muted" style="cursor:pointer">Cómo configurarlo en el celular</summary>
+        <ol class="pasos">
+          <li>Instalá <b>MacroDroid</b> desde Play Store y abrilo.</li>
+          <li>Tocá <b>Agregar macro</b>. En <b>Disparadores</b> elegí <b>Notificación</b> → <b>Notificación recibida</b> → seleccioná la app de tu banco (por ejemplo Galicia) → <b>Cualquier contenido</b>. Si te pide acceso a las notificaciones, dáselo.</li>
+          <li>En <b>Acciones</b> elegí <b>Solicitud HTTP</b> (en Conectividad o Web). Método <b>POST</b> y en la dirección pegá la que copiaste acá.</li>
+          <li>En el <b>cuerpo</b> del pedido tocá <b>…</b> y agregá el <b>título</b> y el <b>texto de la notificación</b>.</li>
+          <li>Guardá la macro. En Ajustes del celular, sacá a MacroDroid del ahorro de batería para que funcione siempre.</li>
+          <li>Probá la acción desde MacroDroid: acá abajo de la dirección tiene que aparecer "Último aviso".</li>
+        </ol>
+        <p class="muted">Una macro por banco: cambiá el banco acá arriba y copiá la dirección de nuevo. Si la dirección se filtra, tocá <button type="button" class="sec" id="avNueva">Cambiar clave</button> y actualizala en MacroDroid.</p>
+      </details>
       <p class="msgcfg" id="msgCfg"></p>
     </div>
     <div class="dlg-pie">
@@ -267,10 +288,31 @@ async function abrirConfig(bienvenida) {
   $('#estSupabase').innerHTML = c.supabase.conectado
     ? (c.supabase.problema ? `<span class="falta">○ ${esc(c.supabase.problema)}</span>` : '<span class="ok">✓ Datos guardados en Supabase</span>')
     : '<span class="falta">○ Sin Supabase: los datos se borran al reiniciar. Se configura al instalar.</span>';
+  claveAvisos = c.avisos.clave; armarUrlAvisos();
+  const u = c.avisos.ultimo;
+  $('#avUltimo').innerHTML = u
+    ? `<span class="ok">✓ Último aviso: ${esc(new Date(u.cuando).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }))} de ${esc(u.banco)}</span> <span class="muted">${u.cobro ? (u.repetido ? '(repetido, ya estaba)' : `(cobro de ${pesos(u.monto)})`) : '(no era una transferencia recibida)'}</span>`
+    : '<span class="falta">○ Todavía no llegó ningún aviso</span>';
   $('#msgCfg').textContent = '';
   if (!$('#config').open) $('#config').showModal();
 }
 
+let claveAvisos = '';
+function armarUrlAvisos() {
+  const banco = $('#avBanco').value.trim() || 'Banco';
+  $('#avUrl').value = `${location.origin}/api/aviso?banco=${encodeURIComponent(banco)}&clave=${encodeURIComponent(claveAvisos)}`;
+}
+$('#avBanco').addEventListener('input', armarUrlAvisos);
+$('#avCopiar').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('#avUrl').value); $('#avCopiar').textContent = 'Copiada'; }
+  catch { $('#avUrl').classList.remove('secreto'); $('#avUrl').select(); }
+  setTimeout(() => { $('#avCopiar').textContent = 'Copiar'; }, 2000);
+});
+$('#avNueva').addEventListener('click', async () => {
+  if (!confirm('La dirección vieja deja de funcionar y vas a tener que pegar la nueva en MacroDroid. ¿Cambiar la clave?')) return;
+  await fetch('/api/config/avisos/nueva-clave', { method: 'POST' });
+  abrirConfig(false);
+});
 $('#abrirConfig').addEventListener('click', () => abrirConfig(false));
 $('#cerrarConfig').addEventListener('click', () => $('#config').close());
 
