@@ -174,3 +174,9 @@ test('el CUIT de quien pagó en el movimiento del banco confirma el pago', async
   assert.strictEqual(r.hallazgos[0].fuerza, 'fuerte');
   assert.ok(!r.alertas.some((a) => a.includes('más nuevo')), 'no avisa por el extracto viejo si otro cubre la fecha');
 });
+
+test('si el pago se confirmó seguro, no avisa que faltan extractos', async () => {
+  const r = await verificar({ monto: '23.999', fecha: '2026-12-16', nroOperacion: '1111111111' }, ctx());
+  assert.strictEqual(r.veredicto, 'verificado');
+  assert.ok(!r.alertas.some((a) => a.includes('más nuevo')));
+});

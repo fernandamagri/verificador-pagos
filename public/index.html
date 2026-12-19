@@ -18,7 +18,10 @@
   .hist th { color: var(--gris); font-weight: 500; font-size: .76rem; }
   .mini { display: none; gap: 10px; align-items: center; margin-top: 8px; padding: 6px; border: 1px solid var(--borde); border-radius: 10px; background: var(--suave); }
   .mini.si { display: flex; }
-  .mini img { height: 110px; max-width: 45%; object-fit: contain; border-radius: 6px; background: #fff; cursor: zoom-in; }
+  .mini { align-items: flex-start !important; }
+  .mini img { height: 300px; max-width: 60%; object-fit: contain; border-radius: 6px; background: #fff; cursor: zoom-in; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .mini .info { padding-top: 6px; font-size: .9rem !important; }
+  .foto { padding: 10px !important; }
   .mini .pdf { font-size: 2.2rem; padding: 0 10px; }
   .mini .info { font-size: .82rem; color: var(--gris); }
   .mini .info b { color: var(--texto); display: block; margin-bottom: 2px; }
@@ -226,7 +229,8 @@ function completar(j) {
 
 async function procesarArchivo(archivo) {
   const esPdf = archivo.type === 'application/pdf';
-  mostrarMini(esPdf ? '' : URL.createObjectURL(archivo), '<span class="girando"></span>Leyendo los datos…', archivo.name || 'Foto pegada', esPdf);
+  const nombre = archivo.name && archivo.name.length < 40 && !/^[0-9a-f-]{20,}/i.test(archivo.name) ? archivo.name : (esPdf ? 'Comprobante en PDF' : 'Foto del comprobante');
+  mostrarMini(esPdf ? '' : URL.createObjectURL(archivo), '<span class="girando"></span>Leyendo los datos…', nombre, esPdf);
   $('#leyendo').hidden = false; $('#dudas').innerHTML = ''; mensaje('Leyendo el comprobante…');
   try {
     const fd = new FormData(); fd.append('foto', await achicar(archivo));
