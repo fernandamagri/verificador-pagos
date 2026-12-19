@@ -4,12 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verificador de pagos</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#1a73e8">
+<link rel="icon" href="/icono-192.png">
 <style>
   :root { --ok:#137333; --warn:#b06000; --bad:#c5221f; --azul:#1a73e8; --borde:#dfe1e5; --suave:#f4f6f9; --texto:#202124; --gris:#5f6368; }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background: var(--suave); color: var(--texto); font-size: 14px; }
   .app { max-width: 1240px; height: 100vh; margin: 0 auto; padding: 12px 16px; display: grid; grid-template-rows: auto 1fr auto; gap: 12px; }
+  .hist { width: 100%; border-collapse: collapse; font-size: .84rem; }
+  .hist th, .hist td { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--borde); }
+  .hist th { color: var(--gris); font-weight: 500; font-size: .76rem; }
+  .arrastrando .foto { background: #e3edfd; border-style: solid; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   h1 { font-size: 1.15rem; margin: 0; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -61,7 +68,7 @@
 <div class="app">
   <header>
     <h1>Verificador de pagos</h1>
-    <div class="chips" id="estado"></div>
+    <div class="chips"><span id="estado" class="chips"></span><button class="sec" id="verHistorial" type="button">Historial</button></div>
   </header>
 
   <main>
@@ -73,6 +80,7 @@
       <div id="dudas"></div>
       <p class="sep">O completá los datos a mano:</p>
       <form id="f">
+        <input type="hidden" id="comprobanteId" name="comprobanteId">
         <div class="grid2">
           <div><label for="monto">Monto</label><input id="monto" name="monto" inputmode="decimal" placeholder="45.000,00" required></div>
           <div><label for="fecha">Fecha</label><input id="fecha" name="fecha" type="date" required></div>
@@ -97,7 +105,7 @@
     <h2>Movimientos de tus bancos</h2>
     <form id="fx" class="bancos" style="padding:0">
       <div class="campo"><label for="banco">Banco</label><input id="banco" name="banco" placeholder="Bancor, Galicia…" required></div>
-      <div><label for="archivo">Excel o CSV del homebanking</label><input id="archivo" name="archivo" type="file" accept=".csv,.xls,.xlsx" required></div>
+      <div><label for="archivo">PDF, Excel o CSV del banco</label><input id="archivo" name="archivo" type="file" accept=".pdf,.csv,.xls,.xlsx" required></div>
       <button type="submit">Subir</button>
     </form>
     <div class="lista" id="extractos"></div>
@@ -116,7 +124,7 @@ async function cargarEstado() {
   const r = await fetch('/api/estado'); const e = await r.json();
   const chip = (on, texto) => `<span class="chip ${on ? 'on' : ''}">${on ? '✓' : '○'} ${texto}</span>`;
   $('#estado').innerHTML = chip(e.mercadoPago, 'Mercado Pago') + chip(e.lecturaFotos, 'Lectura de fotos')
-    + chip(e.misCuentas > 0, `Mis cuentas: ${e.misCuentas}`) + chip(e.conContrasena, 'Contraseña');
+    + chip(e.misCuentas > 0, `Mis cuentas: ${e.misCuentas}`) + chip(e.conContrasena, 'Contraseña') + chip(e.guardado, e.guardado ? 'Guardado en Supabase' : 'Sin guardar');
   const limite = new Date(Date.now() - 7 * 86400e3).toISOString().slice(0, 10);
   $('#extractos').innerHTML = e.extractos.map((x) => `<span class="extracto ${x.hasta < limite ? 'viejo' : ''}" title="${x.cantidad} movimientos">
       <b>${esc(x.banco)}</b> ${esc(fechaCorta(x.desde))} al ${esc(fechaCorta(x.hasta))}
@@ -131,6 +139,7 @@ $('#extractos').addEventListener('click', async (ev) => {
 
 $('#fx').addEventListener('submit', async (ev) => {
   ev.preventDefault();
+  if ((ev.target.archivo.files[0] || {}).name?.toLowerCase().endsWith('.pdf')) mensaje('Leyendo el resumen en PDF… puede tardar un minuto.');
   const r = await fetch('/api/extractos', { method: 'POST', body: new FormData(ev.target) });
   const j = await r.json();
   mensaje(r.ok ? `Listo: ${j.cantidad} movimientos de ${j.banco}, del ${j.desde} al ${j.hasta}.` : j.error);
@@ -141,7 +150,7 @@ $('#fx').addEventListener('submit', async (ev) => {
 function mensaje(t) { $('#resultado').innerHTML = `<div class="vacio">${esc(t)}</div>`; }
 
 $('#limpiar').addEventListener('click', () => {
-  $('#f').reset(); $('#fecha').value = hoy(); $('#dudas').innerHTML = ''; $('#resultado').innerHTML = VACIO;
+  $('#f').reset(); $('#comprobanteId').value = ''; $('#fecha').value = hoy(); $('#dudas').innerHTML = ''; $('#resultado').innerHTML = VACIO;
 });
 
 // Achica la foto antes de mandarla (más rápido y dentro del límite).
@@ -162,28 +171,55 @@ function achicar(archivo, lado = 1600) {
 }
 
 $('#foto').addEventListener('change', async (ev) => {
-  const archivo = ev.target.files[0]; if (!archivo) return;
+  const archivo = ev.target.files[0]; ev.target.value = '';
+  if (archivo) await procesarArchivo(archivo);
+});
+
+// Arrastrar una foto (por ejemplo desde WhatsApp Web) a cualquier parte de la página.
+['dragenter', 'dragover'].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); document.body.classList.add('arrastrando'); }));
+['dragleave', 'drop'].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); if (t === 'drop' || !e.relatedTarget) document.body.classList.remove('arrastrando'); }));
+document.addEventListener('drop', (e) => {
+  const archivo = [...(e.dataTransfer?.files || [])].find((f) => f.type.startsWith('image/') || f.type === 'application/pdf');
+  if (archivo) procesarArchivo(archivo);
+});
+// También se puede pegar una imagen copiada (Ctrl+V).
+document.addEventListener('paste', (e) => {
+  const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith('image/'));
+  if (item) procesarArchivo(item.getAsFile());
+});
+
+function completar(j) {
+  $('#comprobanteId').value = j.comprobanteId || j.id || '';
+  const monto = j.monto ?? '';
+  $('#monto').value = monto ? String(monto).replace('.', ',') : '';
+  if (j.fecha) $('#fecha').value = j.fecha;
+  $('#nroOperacion').value = j.nroOperacion ?? j.nro_operacion ?? '';
+  $('#cbuDestino').value = j.cbuDestino ?? j.cbu_destino ?? '';
+  $('#pagador').value = j.pagador ?? '';
+  $('#cuitPagador').value = j.cuitPagador ?? j.cuit_pagador ?? '';
+  const avisos = [...(j.dudas || [])];
+  if (j.moneda && j.moneda !== 'ARS') avisos.push('El comprobante está en ' + j.moneda + '.');
+  const titular = j.titularDestino ?? j.titular_destino;
+  if (titular) avisos.unshift('Destinatario según el comprobante: ' + titular + '.');
+  $('#dudas').innerHTML = avisos.length ? '<div class="aviso">' + avisos.map(esc).join('<br>') + '</div>' : '';
+}
+
+async function procesarArchivo(archivo) {
   $('#leyendo').hidden = false; $('#dudas').innerHTML = ''; mensaje('Leyendo el comprobante…');
   try {
     const fd = new FormData(); fd.append('foto', await achicar(archivo));
     const r = await fetch('/api/leer-comprobante', { method: 'POST', body: fd });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error);
-    $('#monto').value = j.monto ? String(j.monto).replace('.', ',') : '';
-    if (j.fecha) $('#fecha').value = j.fecha;
-    $('#nroOperacion').value = j.nroOperacion; $('#cbuDestino').value = j.cbuDestino; $('#pagador').value = j.pagador; $('#cuitPagador').value = j.cuitPagador || '';
-    const avisos = [...j.dudas];
-    if (j.moneda && j.moneda !== 'ARS') avisos.push('El comprobante está en ' + j.moneda + '.');
-    if (j.titularDestino) avisos.unshift('Destinatario según el comprobante: ' + j.titularDestino + '.');
-    $('#dudas').innerHTML = avisos.length ? '<div class="aviso">' + avisos.map(esc).join('<br>') + '</div>' : '';
+    completar(j);
     if (j.monto && j.fecha) await verificarAhora();
     else mensaje('No pude leer el monto o la fecha. Completalos a mano y tocá Verificar pago.');
   } catch (e) {
     mensaje(e.message || 'No pude leer la foto.');
   } finally {
-    $('#leyendo').hidden = true; ev.target.value = '';
+    $('#leyendo').hidden = true;
   }
-});
+}
 
 $('#f').addEventListener('submit', (ev) => { ev.preventDefault(); verificarAhora(); });
 
@@ -199,6 +235,7 @@ async function verificarAhora() {
   const r = await fetch('/api/verificar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
   const j = await r.json();
   if (!r.ok) return mensaje(j.error);
+  if (j.comprobanteId) $('#comprobanteId').value = j.comprobanteId;
   const s = $('#resultado');
   s.innerHTML = `<div class="veredicto ${j.veredicto}">${TEXTO[j.veredicto]}</div>
     <p class="muted">${pesos(j.monto)} del ${esc(j.fecha)} · Revisé: ${j.fuentes.map(esc).join(', ') || 'ninguna fuente'}</p>
@@ -211,11 +248,38 @@ async function verificarAhora() {
   s.querySelectorAll('button[data-i]').forEach((b) => b.addEventListener('click', async () => {
     const h = j.hallazgos[b.dataset.i];
     const nota = prompt('Nota para acordarte (ej. venta mochila Bubba a Juan):', datos.pagador || '') ?? '';
-    await fetch('/api/marcar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fuente: h.fuente, id: h.id, nota }) });
+    await fetch('/api/marcar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fuente: h.fuente, id: h.id, nota, comprobanteId: $('#comprobanteId').value }) });
     b.replaceWith(Object.assign(document.createElement('b'), { className: 'muted', textContent: 'Marcado como cobrado' }));
   }));
 }
 
+const ICONO = { verificado: '✅', revisar: '⚠️', no_encontrado: '❌' };
+$('#verHistorial').addEventListener('click', async () => {
+  mensaje('Cargando historial…');
+  const r = await fetch('/api/comprobantes?limite=50'); const lista = await r.json();
+  if (!r.ok) return mensaje(lista.error);
+  if (!lista.length) return mensaje('Todavía no hay comprobantes guardados.');
+  $('#resultado').innerHTML = `<h2>Últimos comprobantes</h2><table class="hist"><tr><th></th><th>Fecha</th><th>Monto</th><th>Quién pagó</th><th>Cobrado</th><th></th></tr>`
+    + lista.map((c) => `<tr><td>${ICONO[c.veredicto] || '·'}</td><td>${esc(c.fecha ? fechaCorta(c.fecha) + '/' + c.fecha.slice(2, 4) : '')}</td>
+      <td>${c.monto ? pesos(c.monto) : ''}</td><td>${esc(c.pagador || '')}</td><td>${c.cobrado ? 'Sí' : ''}</td>
+      <td>${c.foto_path ? `<a href="/api/comprobantes/${encodeURIComponent(c.id)}/foto" target="_blank">Ver foto</a>` : ''}</td></tr>`).join('') + '</table>';
+});
+
+// Si llegó un comprobante compartido desde WhatsApp, cargarlo y verificarlo.
+(async () => {
+  const q = new URLSearchParams(location.search);
+  if (q.get('error')) mensaje(q.get('error'));
+  const id = q.get('c');
+  if (q.has('c') || q.has('error')) history.replaceState(null, '', '/');
+  if (!id) return;
+  const r = await fetch('/api/comprobantes/' + encodeURIComponent(id));
+  const c = await r.json();
+  if (!r.ok) return mensaje(c.error);
+  completar(c);
+  if (c.monto && c.fecha) verificarAhora(); else mensaje('No pude leer el monto o la fecha. Completalos a mano y tocá Verificar pago.');
+})();
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 cargarEstado();
 </script>
 </body>

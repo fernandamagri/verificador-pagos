@@ -1,6 +1,5 @@
 'use strict';
 const path = require('path');
-const fs = require('fs');
 const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
@@ -8,137 +7,166 @@ const { leerExtracto } = require('./lib/extractos');
 const { MercadoPago } = require('./lib/mercadopago');
 const { verificar } = require('./lib/verificar');
 const { LectorFotos } = require('./lib/leerFoto');
+const { crearAlmacen } = require('./lib/almacen');
+const { parseMonto, parseFecha } = require('./lib/normalize');
 
 // ---- Configuración (todo por variables de entorno, nada de claves en el código) ----
 const PORT = process.env.PORT || 3000;
-const APP_PASSWORD = process.env.APP_PASSWORD || '';
 const MIS_CUENTAS = (process.env.MIS_CUENTAS || '').split(/[,;\s]+/).filter(Boolean);
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
-const ARCHIVO = path.join(DATA_DIR, 'datos.json');
+// Archivos que el navegador pide sin contraseña para poder instalar la app (no muestran datos).
+const PUBLICOS = new Set(['/manifest.webmanifest', '/sw.js', '/icono-192.png', '/icono-512.png']);
 
-function crearApp({ mp, almacen, lector } = {}) {
+function crearApp({ mp, almacen, lector, password = process.env.APP_PASSWORD || '', enRender = Boolean(process.env.RENDER) } = {}) {
   mp = mp || new MercadoPago({ token: process.env.MP_ACCESS_TOKEN });
   lector = lector || new LectorFotos();
-  almacen = almacen || new AlmacenArchivo(ARCHIVO);
+  almacen = almacen || crearAlmacen();
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '100kb' }));
+  app.use(express.json({ limit: '200kb' }));
 
-  // Publicada (Render) y sin contraseña: no muestra nada hasta que la cargues.
-  if (!APP_PASSWORD && process.env.RENDER) {
-    app.use((req, res) => res.status(503).send('Falta cargar APP_PASSWORD en Render (Environment) para usar la app.'));
-  }
-  // Contraseña simple para que nadie más vea tus movimientos.
-  if (APP_PASSWORD) {
-    app.use((req, res, next) => {
-      const [tipo, valor] = (req.headers.authorization || '').split(' ');
-      const pass = tipo === 'Basic' && valor ? Buffer.from(valor, 'base64').toString().split(':').slice(1).join(':') : '';
-      const a = Buffer.from(crypto.createHash('sha256').update(pass).digest('hex'));
-      const b = Buffer.from(crypto.createHash('sha256').update(APP_PASSWORD).digest('hex'));
-      if (crypto.timingSafeEqual(a, b)) return next();
-      res.set('WWW-Authenticate', 'Basic realm="Verificador de pagos"').status(401).send('Necesitás la contraseña.');
-    });
-  }
+  app.use((req, res, next) => {
+    if (PUBLICOS.has(req.path)) return next();
+    if (!password) {
+      if (enRender) return res.status(503).send('Falta cargar APP_PASSWORD en Render (Environment) para usar la app.');
+      return next();
+    }
+    const [tipo, valor] = (req.headers.authorization || '').split(' ');
+    const pass = tipo === 'Basic' && valor ? Buffer.from(valor, 'base64').toString().split(':').slice(1).join(':') : '';
+    const a = crypto.createHash('sha256').update(pass).digest();
+    const b = crypto.createHash('sha256').update(password).digest();
+    if (crypto.timingSafeEqual(a, b)) return next();
+    res.set('WWW-Authenticate', 'Basic realm="Verificador de pagos"').status(401).send('Necesitás la contraseña.');
+  });
 
   app.use(express.static(path.join(__dirname, 'public')));
-  const subir = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+  const subir = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
+  const envolver = (fn) => (req, res) => fn(req, res).catch((e) => res.status(400).json({ error: e.message }));
 
-  app.get('/api/estado', (req, res) => {
-    const d = almacen.leer();
+  app.get('/api/estado', envolver(async (req, res) => {
     res.json({
       mercadoPago: mp.configurado,
       lecturaFotos: lector.configurado,
       misCuentas: MIS_CUENTAS.length,
-      conContrasena: Boolean(APP_PASSWORD),
-      extractos: d.extractos.map(({ movimientos, ...resto }) => ({ ...resto, cantidad: movimientos.length })),
-      marcados: Object.keys(d.usados).length,
+      conContrasena: Boolean(password),
+      guardado: almacen.persistente,
+      extractos: await almacen.listarExtractos(),
     });
-  });
+  }));
 
-  app.post('/api/extractos', subir.single('archivo'), (req, res) => {
-    try {
-      if (!req.file) throw new Error('Elegí el archivo del extracto.');
-      const banco = String(req.body.banco || '').trim().slice(0, 60) || 'Banco';
-      const r = leerExtracto(req.file.buffer, banco);
-      if (!r.movimientos.length) throw new Error('El archivo no tiene movimientos que pueda leer.');
-      const d = almacen.leer();
-      // Un extracto por banco: el nuevo reemplaza al anterior de ese banco.
-      d.extractos = d.extractos.filter((e) => e.banco.toLowerCase() !== banco.toLowerCase());
-      const ex = { id: crypto.randomUUID(), banco, archivo: req.file.originalname, subido: new Date().toISOString(), desde: r.desde, hasta: r.hasta, columnas: r.columnas, movimientos: r.movimientos };
-      d.extractos.push(ex);
-      almacen.guardar(d);
-      res.json({ ok: true, banco, desde: r.desde, hasta: r.hasta, cantidad: r.movimientos.length, columnas: r.columnas });
-    } catch (e) {
-      res.status(400).json({ error: e.message });
-    }
-  });
+  app.post('/api/extractos', subir.single('archivo'), envolver(async (req, res) => {
+    if (!req.file) throw new Error('Elegí el archivo del extracto.');
+    const banco = String(req.body.banco || '').trim().slice(0, 60) || 'Banco';
+    const esPdf = req.file.mimetype === 'application/pdf' || /\.pdf$/i.test(req.file.originalname);
+    const r = esPdf ? await lector.leerExtractoPdf(req.file.buffer) : leerExtracto(req.file.buffer, banco);
+    if (!r.movimientos.length) throw new Error('El archivo no tiene movimientos que pueda leer.');
+    const ex = await almacen.guardarExtracto({ banco, archivo: req.file.originalname, desde: r.desde, hasta: r.hasta, columnas: r.columnas, movimientos: r.movimientos });
+    res.json({ ok: true, banco, desde: ex.desde, hasta: ex.hasta, cantidad: r.movimientos.length });
+  }));
 
-  // Lee la foto o el PDF del comprobante y devuelve los datos para completar el formulario.
-  app.post('/api/leer-comprobante', subir.single('foto'), async (req, res) => {
-    try {
-      if (!req.file) throw new Error('Elegí la foto del comprobante.');
-      const datos = await lector.leer(req.file.buffer, req.file.mimetype);
-      res.json(datos);
-    } catch (e) {
-      res.status(400).json({ error: e.message });
-    }
-  });
-
-  app.delete('/api/extractos/:id', (req, res) => {
-    const d = almacen.leer();
-    d.extractos = d.extractos.filter((e) => e.id !== req.params.id);
-    almacen.guardar(d);
+  app.delete('/api/extractos/:id', envolver(async (req, res) => {
+    await almacen.borrarExtracto(req.params.id);
     res.json({ ok: true });
-  });
+  }));
 
-  app.post('/api/verificar', async (req, res) => {
+  // Lee la foto o el PDF del comprobante, la guarda y devuelve los datos para el formulario.
+  async function leerYGuardar(file, origen) {
+    const datos = await lector.leer(file.buffer, file.mimetype);
+    const id = await almacen.crearComprobante({ origen, ...aFilas(datos) });
     try {
-      const d = almacen.leer();
-      const r = await verificar(req.body || {}, { misCuentas: MIS_CUENTAS, mp, extractos: d.extractos, usados: d.usados });
-      res.json(r);
+      const ruta = await almacen.subirFoto(id, file.buffer, file.mimetype);
+      await almacen.actualizarComprobante(id, { foto_path: ruta });
+    } catch (e) { console.warn('No pude guardar la foto:', e.message); }
+    return { ...datos, comprobanteId: id };
+  }
+
+  app.post('/api/leer-comprobante', subir.single('foto'), envolver(async (req, res) => {
+    if (!req.file) throw new Error('Elegí la foto del comprobante.');
+    res.json(await leerYGuardar(req.file, 'foto'));
+  }));
+
+  // Lo que se comparte desde WhatsApp (app instalada en Android) llega acá.
+  app.post('/compartir', subir.any(), async (req, res) => {
+    const file = (req.files || [])[0];
+    if (!file) return res.redirect(303, '/?error=' + encodeURIComponent('No llegó ninguna imagen.'));
+    try {
+      const d = await leerYGuardar(file, 'compartido');
+      res.redirect(303, '/?c=' + encodeURIComponent(d.comprobanteId));
     } catch (e) {
-      res.status(400).json({ error: e.message });
+      res.redirect(303, '/?error=' + encodeURIComponent(e.message));
     }
   });
+
+  app.post('/api/verificar', envolver(async (req, res) => {
+    const comp = req.body || {};
+    const monto = parseMonto(comp.monto);
+    const fecha = parseFecha(comp.fecha);
+    if (!monto || monto <= 0) throw new Error('Poné el monto del comprobante.');
+    if (!fecha) throw new Error('Poné la fecha del comprobante.');
+    const extractos = await almacen.extractosParaVerificar(monto, fecha);
+    const r = await verificar(comp, { misCuentas: MIS_CUENTAS, mp, extractos, consultarUsados: (c) => almacen.consultarUsados(c) });
+    const campos = { ...aFilas({ ...comp, monto, fecha }), veredicto: r.veredicto, verificado_en: new Date().toISOString(), hallazgo: r.hallazgos[0] || null, alertas: r.alertas };
+    let id = comp.comprobanteId;
+    try {
+      if (id) await almacen.actualizarComprobante(id, campos);
+      else id = await almacen.crearComprobante({ origen: 'manual', ...campos });
+    } catch (e) { r.alertas.push(`No pude guardar el comprobante: ${e.message}`); }
+    res.json({ ...r, comprobanteId: id });
+  }));
 
   // Marcar un movimiento como cobrado, para detectar si te mandan otra vez el mismo comprobante.
-  app.post('/api/marcar', (req, res) => {
-    const { fuente, id, nota } = req.body || {};
-    if (!fuente || !id) return res.status(400).json({ error: 'Falta el movimiento.' });
-    const d = almacen.leer();
-    d.usados[`${fuente}|${id}`] = { cuando: new Date().toISOString(), nota: String(nota || '').slice(0, 120) };
-    almacen.guardar(d);
+  app.post('/api/marcar', envolver(async (req, res) => {
+    const { fuente, id, nota, comprobanteId } = req.body || {};
+    if (!fuente || !id) throw new Error('Falta el movimiento.');
+    await almacen.marcar(`${fuente}|${id}`, String(nota || '').slice(0, 120), comprobanteId || null);
     res.json({ ok: true });
-  });
+  }));
+
+  app.get('/api/comprobantes', envolver(async (req, res) => {
+    res.json(await almacen.listarComprobantes(Math.min(Number(req.query.limite) || 30, 200)));
+  }));
+
+  app.get('/api/comprobantes/:id', envolver(async (req, res) => {
+    const c = await almacen.obtenerComprobante(req.params.id);
+    if (!c) throw new Error('No encontré ese comprobante.');
+    res.json(c);
+  }));
+
+  app.get('/api/comprobantes/:id/foto', envolver(async (req, res) => {
+    const c = await almacen.obtenerComprobante(req.params.id);
+    const url = c && c.foto_path ? await almacen.urlFoto(c.foto_path) : null;
+    if (!url) throw new Error('Este comprobante no tiene foto guardada.');
+    res.redirect(302, url);
+  }));
 
   return app;
 }
 
-class AlmacenArchivo {
-  constructor(archivo) { this.archivo = archivo; }
-  leer() {
-    try { return JSON.parse(fs.readFileSync(this.archivo, 'utf8')); } catch { return { extractos: [], usados: {} }; }
-  }
-  guardar(d) {
-    fs.mkdirSync(path.dirname(this.archivo), { recursive: true });
-    fs.writeFileSync(this.archivo + '.tmp', JSON.stringify(d));
-    fs.renameSync(this.archivo + '.tmp', this.archivo);
-  }
-}
-
-class AlmacenMemoria {
-  constructor() { this.d = { extractos: [], usados: {} }; }
-  leer() { return JSON.parse(JSON.stringify(this.d)); }
-  guardar(d) { this.d = JSON.parse(JSON.stringify(d)); }
+/** Datos del formulario o de la lectura -> columnas de la tabla de comprobantes. */
+function aFilas(d) {
+  const f = {
+    monto: parseMonto(d.monto) || null,
+    moneda: d.moneda || null,
+    fecha: parseFecha(d.fecha) || null,
+    hora: d.hora || null,
+    nro_operacion: d.nroOperacion || null,
+    cbu_destino: d.cbuDestino || null,
+    titular_destino: d.titularDestino || null,
+    pagador: d.pagador || null,
+    cuit_pagador: d.cuitPagador || null,
+    banco_origen: d.bancoOrigen || null,
+  };
+  if (Array.isArray(d.dudas)) f.dudas = d.dudas;
+  return Object.fromEntries(Object.entries(f).filter(([, v]) => v !== null));
 }
 
 if (require.main === module) {
   crearApp().listen(PORT, () => {
     console.log(`Verificador de pagos en http://localhost:${PORT}`);
-    if (!APP_PASSWORD) console.warn('Aviso: sin APP_PASSWORD, cualquiera con el link puede entrar.');
+    if (!process.env.APP_PASSWORD) console.warn('Aviso: sin APP_PASSWORD, cualquiera con el link puede entrar.');
     if (!process.env.MP_ACCESS_TOKEN) console.warn('Aviso: sin MP_ACCESS_TOKEN no se consulta Mercado Pago.');
-    if (!process.env.ANTHROPIC_API_KEY) console.warn('Aviso: sin ANTHROPIC_API_KEY no se leen fotos de comprobantes.');
+    if (!process.env.ANTHROPIC_API_KEY) console.warn('Aviso: sin ANTHROPIC_API_KEY no se leen fotos ni PDF.');
+    if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) console.warn('Aviso: sin SUPABASE_URL y SUPABASE_SERVICE_KEY los datos se borran al reiniciar.');
   });
 }
 
-module.exports = { crearApp, AlmacenMemoria };
+module.exports = { crearApp };

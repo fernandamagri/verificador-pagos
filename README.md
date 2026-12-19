@@ -11,7 +11,16 @@ También avisa si el comprobante dice que el dinero fue a una cuenta que no es t
 ## De dónde saca los datos
 
 1. **Mercado Pago**: consulta la API oficial con tu token. Solo lee cobros, no puede mover plata.
-2. **Bancos**: los bancos no dan una API para esto, así que bajás los movimientos del homebanking (Excel o CSV) y los subís en la app. Uno por banco; el nuevo reemplaza al anterior.
+2. **Bancos**: los bancos no dan una API para esto, así que subís el resumen o los movimientos (PDF, Excel o CSV). Uno por nombre; el nuevo reemplaza al anterior con el mismo nombre. Los PDF los lee la API de Claude.
+
+## Base de datos de comprobantes
+
+Cada comprobante que revisás queda guardado en Supabase (tabla `vp_comprobantes`, foto en el bucket privado `comprobantes`) con lo leído, el resultado y si lo marcaste como cobrado. En la app, **Historial** muestra los últimos.
+
+Formas de cargar un comprobante:
+- Tocar el cuadro de la foto (en el celular abre la cámara o la galería).
+- Arrastrar la imagen desde WhatsApp Web, o copiarla y pegarla con Ctrl+V.
+- En Android: instalar la app (menú de Chrome → Instalar app) y desde WhatsApp tocar **Compartir** → Verificador.
 
 ## Configuración (variables de entorno)
 
@@ -21,7 +30,8 @@ También avisa si el comprobante dice que el dinero fue a una cuenta que no es t
 | `MP_ACCESS_TOKEN` | Token de producción de Mercado Pago (ver abajo). |
 | `ANTHROPIC_API_KEY` | Clave de la API de Claude, para leer las fotos de los comprobantes. Cada foto cuesta unos centavos de dólar. |
 | `MIS_CUENTAS` | Tus CBU/CVU separados por coma, para detectar comprobantes a cuentas ajenas. |
-| `DATA_DIR` | Carpeta donde guarda los extractos y lo marcado como cobrado (opcional). |
+| `SUPABASE_URL` | Dirección de tu proyecto de Supabase (Agenda Inteligente). |
+| `SUPABASE_SERVICE_KEY` | Clave secreta de Supabase (Project Settings → API keys → Secret key). Con esto los extractos, los comprobantes y lo cobrado quedan guardados. |
 
 Las claves **nunca** van en el código ni en el chat: se cargan solo como variables de entorno en Render.
 
@@ -54,4 +64,4 @@ y abrí http://localhost:3000. En `test/ejemplos/` hay un extracto de ejemplo pa
 
 Web Service con Node, plan gratis, comando de build `npm install`, comando de inicio `npm start`, y las variables de arriba.
 Mientras no cargues `APP_PASSWORD`, la app publicada no muestra nada.
-Ojo: en el plan gratis de Render el disco se borra cuando se reinicia, así que los extractos y lo marcado como cobrado se pierden. Para guardarlo siempre se puede pasar a tu Supabase.
+Sin las variables de Supabase la app funciona igual, pero todo se borra cada vez que se reinicia.
