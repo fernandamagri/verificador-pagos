@@ -13,6 +13,10 @@ También avisa si el comprobante dice que el dinero fue a una cuenta que no es t
 1. **Mercado Pago**: consulta la API oficial con tu token. Solo lee cobros, no puede mover plata.
 2. **Bancos**: los bancos no dan una API para esto, así que subís el resumen o los movimientos (PDF, Excel o CSV). Uno por nombre; el nuevo reemplaza al anterior con el mismo nombre. Los PDF los lee la API de Claude.
 
+## Instalarla para un cliente
+
+Seguí [INSTALAR-CLIENTE.md](INSTALAR-CLIENTE.md): cada cliente tiene su copia, con su propio Supabase, Mercado Pago y Anthropic. Las tablas se crean con [supabase/esquema.sql](supabase/esquema.sql).
+
 ## Base de datos de comprobantes
 
 Cada comprobante que revisás queda guardado en Supabase (tabla `vp_comprobantes`, foto en el bucket privado `comprobantes`) con lo leído, el resultado y si lo marcaste como cobrado. En la app, **Historial** muestra los últimos.
@@ -29,8 +33,9 @@ Formas de cargar un comprobante:
 | `APP_PASSWORD` | Contraseña para entrar a la app. Ponela siempre. |
 | `MP_ACCESS_TOKEN` | Token de producción de Mercado Pago (ver abajo). |
 | `ANTHROPIC_API_KEY` | Clave de la API de Claude, para leer las fotos de los comprobantes. Cada foto cuesta unos centavos de dólar. |
+| `NOMBRE_NEGOCIO` | Opcional: nombre del negocio, aparece arriba en la app. |
 | `MIS_CUENTAS` | Tus CBU/CVU separados por coma, para detectar comprobantes a cuentas ajenas. |
-| `SUPABASE_URL` | Dirección del proyecto de Supabase verificador-pagos: https://eajxgqfprolymlscyndt.supabase.co |
+| `SUPABASE_URL` | Dirección del proyecto de Supabase (Project Settings → API Keys → Project URL). |
 | `SUPABASE_SERVICE_KEY` | Clave secreta de Supabase (Project Settings → API keys → Secret key). Con esto los extractos, los comprobantes y lo cobrado quedan guardados. |
 
 Las claves **nunca** van en el código ni en el chat: se cargan solo como variables de entorno en Render.

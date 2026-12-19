@@ -20,6 +20,14 @@ function crearApp({ mp, almacen, lector, password = process.env.APP_PASSWORD || 
   mp = mp || new MercadoPago({ token: process.env.MP_ACCESS_TOKEN });
   lector = lector || new LectorFotos();
   almacen = almacen || crearAlmacen();
+  // Una vez que Supabase está bien preparado no se vuelve a revisar; si falta algo, se revisa en cada carga.
+  let guardadoOk = false;
+  const chequearGuardado = async () => {
+    if (guardadoOk || !almacen.chequear) return null;
+    const p = await almacen.chequear().catch((e) => `No pude conectar con Supabase: ${e.message}`);
+    guardadoOk = !p;
+    return p;
+  };
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '200kb' }));
@@ -49,6 +57,8 @@ function crearApp({ mp, almacen, lector, password = process.env.APP_PASSWORD || 
       misCuentas: MIS_CUENTAS.length,
       conContrasena: Boolean(password),
       guardado: almacen.persistente,
+      problemaGuardado: await chequearGuardado(),
+      negocio: (process.env.NOMBRE_NEGOCIO || '').trim().slice(0, 60),
       extractos: await almacen.listarExtractos(),
     });
   }));
@@ -183,6 +193,7 @@ if (require.main === module) {
     if (!process.env.MP_ACCESS_TOKEN) console.warn('Aviso: sin MP_ACCESS_TOKEN no se consulta Mercado Pago.');
     if (!process.env.ANTHROPIC_API_KEY) console.warn('Aviso: sin ANTHROPIC_API_KEY no se leen fotos ni PDF.');
     if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) console.warn('Aviso: sin SUPABASE_URL y SUPABASE_SERVICE_KEY los datos se borran al reiniciar.');
+    else crearAlmacen().chequear().then((p) => { if (p) console.warn('Aviso: ' + p); else console.log('Supabase listo.'); }).catch((e) => console.warn('Aviso: no pude conectar con Supabase: ' + e.message));
   });
 }
 

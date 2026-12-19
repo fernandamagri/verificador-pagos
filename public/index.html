@@ -79,7 +79,7 @@
 <body>
 <div class="app">
   <header>
-    <h1>Verificador de pagos</h1>
+    <h1 id="titulo">Verificador de pagos</h1>
     <div class="chips"><span id="estado" class="chips"></span><button class="sec" id="verHistorial" type="button">Historial</button></div>
   </header>
 
@@ -137,7 +137,9 @@ async function cargarEstado() {
   const r = await fetch('/api/estado'); const e = await r.json();
   const chip = (on, texto) => `<span class="chip ${on ? 'on' : ''}">${on ? '✓' : '○'} ${texto}</span>`;
   $('#estado').innerHTML = chip(e.mercadoPago, 'Mercado Pago') + chip(e.lecturaFotos, 'Lectura de fotos')
-    + chip(e.misCuentas > 0, `Mis cuentas: ${e.misCuentas}`) + chip(e.conContrasena, 'Contraseña') + chip(e.guardado, e.guardado ? 'Guardado en Supabase' : 'Sin guardar');
+    + chip(e.misCuentas > 0, `Mis cuentas: ${e.misCuentas}`) + chip(e.conContrasena, 'Contraseña') + chip(e.guardado && !e.problemaGuardado, e.guardado ? (e.problemaGuardado ? 'Supabase sin preparar' : 'Guardado en Supabase') : 'Sin guardar');
+  if (e.problemaGuardado) mensaje(e.problemaGuardado);
+  if (e.negocio) { $('#titulo').textContent = `Verificador de pagos · ${e.negocio}`; document.title = `Verificador · ${e.negocio}`; }
   const limite = new Date(Date.now() - 7 * 86400e3).toISOString().slice(0, 10);
   $('#extractos').innerHTML = e.extractos.map((x) => `<span class="extracto ${x.hasta < limite ? 'viejo' : ''}" title="${x.cantidad} movimientos">
       <b>${esc(x.banco)}</b> ${esc(fechaCorta(x.desde))} al ${esc(fechaCorta(x.hasta))}

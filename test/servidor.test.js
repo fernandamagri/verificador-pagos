@@ -15,8 +15,7 @@ const lectorFalso = {
 };
 const mpApagado = { configurado: false };
 
-async function conServidor(fn) {
-  const almacen = new AlmacenMemoria();
+async function conServidor(fn, almacen = new AlmacenMemoria()) {
   const app = crearApp({ mp: mpApagado, almacen, lector: lectorFalso, password: 'clave', enRender: true });
   const srv = app.listen(0);
   const base = `http://127.0.0.1:${srv.address().port}`;
@@ -94,3 +93,19 @@ test('el mismo comprobante otra vez dice "ya cobrado", no "no encontrado"', asyn
   assert.strictEqual((await almacen.listarComprobantes()).length, 1);
   assert.strictEqual((await almacen.obtenerComprobante(a.comprobanteId)).veredicto, 'verificado');
 }));
+
+test('avisa si Supabase no está preparado y muestra el nombre del negocio', async () => {
+  const almacen = new AlmacenMemoria();
+  let falta = 'Falta preparar Supabase (vp_usados): corré supabase/esquema.sql en el SQL Editor.';
+  almacen.chequear = async () => falta;
+  process.env.NOMBRE_NEGOCIO = 'Kiosco Prueba';
+  await conServidor(async (base, auth) => {
+    let e = await (await fetch(base + '/api/estado', { headers: auth })).json();
+    assert.match(e.problemaGuardado, /esquema\.sql/);
+    assert.strictEqual(e.negocio, 'Kiosco Prueba');
+    falta = null;
+    e = await (await fetch(base + '/api/estado', { headers: auth })).json();
+    assert.strictEqual(e.problemaGuardado, null);
+  }, almacen);
+  delete process.env.NOMBRE_NEGOCIO;
+});
