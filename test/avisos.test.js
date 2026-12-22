@@ -66,3 +66,18 @@ test('aviso de Galicia: lee quién pagó y, con mismo nombre, monto y día, la c
   const r = await verificar({ monto: 1, fecha: '2026-12-22', pagador: 'Cristian Javier Berardo' }, ctx);
   assert.equal(r.hallazgos[0].fuerza, 'fuerte');
 });
+
+test('un aviso de otra persona o de otro banco no confirma el comprobante', async () => {
+  const { verificar } = require('../lib/verificar');
+  const mov = { fecha: '2026-12-22', monto: 1, descripcion: 'Aviso del celular: ¡Recibiste plata! Cristian Javier Bera te envió: $1', referencia: 'aviso:x' };
+  const ctx = { misCuentas: ['0200370011000000436212', '0070176730004046113412'], extractos: [{ banco: 'Galicia (avisos)', desde: '2026-12-22', hasta: '2026-12-22', movimientos: [mov] }] };
+  // Otra persona, a Galicia
+  let r = await verificar({ monto: 1, fecha: '2026-12-22', pagador: 'Magri, Maria Fernanda', cbuDestino: '0070176730004046113412' }, ctx);
+  assert.notEqual(r.veredicto, 'verificado');
+  // Misma persona pero el comprobante dice Bancor
+  r = await verificar({ monto: 1, fecha: '2026-12-22', pagador: 'Cristian Javier Berardo', cbuDestino: '0200370011000000436212' }, ctx);
+  assert.notEqual(r.veredicto, 'verificado');
+  // Misma persona, a Galicia: sí
+  r = await verificar({ monto: 1, fecha: '2026-12-22', pagador: 'Cristian Javier Berardo', cbuDestino: '0070176730004046113412' }, ctx);
+  assert.equal(r.hallazgos[0].fuerza, 'fuerte');
+});
