@@ -56,3 +56,13 @@ test('el aviso del celular confirma el comprobante al instante', async () => {
     assert.strictEqual(cfg2.configurada, false);
   } finally { srv.close(); }
 });
+
+test('aviso de Galicia: lee quién pagó y, con mismo nombre, monto y día, la coincidencia es fuerte', async () => {
+  const { verificar } = require('../lib/verificar');
+  const a = leerAviso('¡Recibiste plata! 💰🤑 Cristian Javier Bera te envió: $1');
+  assert.equal(a.esCobro, true);
+  assert.equal(a.pagador, 'Cristian Javier Bera');
+  const ctx = { extractos: [{ banco: 'Galicia (avisos)', desde: '2026-12-22', hasta: '2026-12-22', movimientos: [{ fecha: '2026-12-22', monto: 1, descripcion: 'Aviso del celular: ' + a.texto, referencia: 'aviso:x' }] }] };
+  const r = await verificar({ monto: 1, fecha: '2026-12-22', pagador: 'Cristian Javier Berardo' }, ctx);
+  assert.equal(r.hallazgos[0].fuerza, 'fuerte');
+});
