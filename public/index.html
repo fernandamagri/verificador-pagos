@@ -260,7 +260,7 @@ async function cargarEstado() {
   const limite = new Date(Date.now() - 7 * 86400e3).toISOString().slice(0, 10);
   $('#extractos').innerHTML = e.extractos.map((x) => `<span class="extracto ${x.hasta < limite ? 'viejo' : ''}" title="${x.cantidad} movimientos">
       <b>${esc(x.banco)}</b> ${esc(fechaCorta(x.desde))} al ${esc(fechaCorta(x.hasta))}
-      <button data-borrar="${esc(x.id)}" title="Quitar">✕</button></span>`).join('')
+      <button data-borrar="${esc(x.id)}" data-nombre="${esc(x.banco)}" data-cantidad="${esc(String(x.cantidad || 0))}" title="Quitar">✕</button></span>`).join('')
     || '<span class="muted">Todavía no subiste movimientos.</span>';
 }
 
@@ -359,6 +359,12 @@ $('#fcfg').addEventListener('submit', async (ev) => {
 
 $('#extractos').addEventListener('click', async (ev) => {
   const id = ev.target.dataset.borrar; if (!id) return;
+  const nombre = ev.target.dataset.nombre || 'estos movimientos';
+  const cant = ev.target.dataset.cantidad || '0';
+  const pregunta = /\(avisos\)$/.test(nombre)
+    ? `¿Borrar los ${cant} avisos del celular de ${nombre.replace(/\s*\(avisos\)$/, '')}? Los comprobantes de esos pagos ya no se van a poder confirmar. Los avisos nuevos siguen llegando igual.`
+    : `¿Borrar los ${cant} movimientos de ${nombre}? Para volver a tenerlos vas a tener que subir el archivo de nuevo.`;
+  if (!confirm(pregunta)) return;
   await fetch('/api/extractos/' + encodeURIComponent(id), { method: 'DELETE' }); cargarEstado();
 });
 
