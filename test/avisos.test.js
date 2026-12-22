@@ -81,3 +81,13 @@ test('un aviso de otra persona o de otro banco no confirma el comprobante', asyn
   r = await verificar({ monto: 1, fecha: '2026-12-22', pagador: 'Cristian Javier Berardo', cbuDestino: '0070176730004046113412' }, ctx);
   assert.equal(r.hallazgos[0].fuerza, 'fuerte');
 });
+
+test('el aviso guardado con la hora sigue leyendo quién pagó', async () => {
+  const { verificar } = require('../lib/verificar');
+  const mov = { fecha: '2026-12-22', monto: 1, descripcion: 'Aviso del celular (01:28): ¡Recibiste plata! Cristian Javier Bera te envió: $1', referencia: 'aviso:y' };
+  const ctx = { extractos: [{ banco: 'Galicia (avisos)', desde: '2026-12-22', hasta: '2026-12-22', movimientos: [mov] }] };
+  let r = await verificar({ monto: 1, fecha: '2026-12-22', pagador: 'Otra Persona' }, ctx);
+  assert.notEqual(r.veredicto, 'verificado');
+  r = await verificar({ monto: 1, fecha: '2026-12-22', pagador: 'Cristian Javier Berardo' }, ctx);
+  assert.equal(r.hallazgos[0].fuerza, 'fuerte');
+});

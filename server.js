@@ -36,7 +36,6 @@ function crearApp({ mp, almacen, lector, password = process.env.APP_PASSWORD || 
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
-  const hoyAR = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
   const limitadorAvisos = new Limitador({ max: 20, ventanaMs: 15 * 60 * 1000 });
 
   // ---- Avisos del celular: MacroDroid reenvía acá el aviso de la app del banco ----
@@ -56,13 +55,15 @@ function crearApp({ mp, almacen, lector, password = process.env.APP_PASSWORD || 
       const a = leerAviso(cuerpo);
       const bancoBase = String(req.query.banco || '').replace(/[^\p{L}\p{N} .-]/gu, '').trim().slice(0, 40) || 'Banco';
       const banco = `${bancoBase} (avisos)`;
-      const fecha = hoyAR();
+      const ahoraAR = new Date(Date.now() - 3 * 3600e3).toISOString();
+      const fecha = ahoraAR.slice(0, 10);
+      const hora = ahoraAR.slice(11, 16); // dos pagos iguales de la misma persona el mismo día se distinguen por la hora del aviso
       let guardado = false;
       if (a.esCobro) {
         guardado = await almacen.agregarAviso({
           banco, fecha, monto: a.monto,
-          descripcion: ('Aviso del celular: ' + a.texto).slice(0, 300),
-          referencia: huellaAviso(banco, a.texto, fecha),
+          descripcion: (`Aviso del celular (${hora}): ` + a.texto).slice(0, 300),
+          referencia: huellaAviso(banco, a.texto, `${fecha} ${hora}`),
         });
       }
       await config.guardar({ ultimoAviso: { cuando: new Date().toISOString(), banco: bancoBase, cobro: a.esCobro, monto: a.monto || null, repetido: a.esCobro && !guardado } }, { interno: true });
